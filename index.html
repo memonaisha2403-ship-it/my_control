@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Money Control</title>
+<!--
+MY MONEY CONTROL — single-file personal finance manager.
+STORAGE: financial data lives in this browser's IndexedDB; language in localStorage. Nothing is sent anywhere.
+         Clearing browser data / using another browser or device means the records are NOT there. Use Backup (Settings).
+SECURITY NOTE: the owner login is LOCAL ONLY. The password is not written in this file (only a salted, iterated SHA-256 hash),
+         but anyone who can open or modify this file or the browser profile can bypass or replace the login, and IndexedDB data is
+         not encrypted. It keeps casual onlookers out; it is not real security. Do not rely on it for protection.
+-->
+<style>
+:root{--navy:#020B2D;--navy2:#0A1647;--cyan:#12D9FF;--white:#FFFFFF;--bg:#F5F7FA;--ink:#0B1433;--mut:#5B6585;--line:#E3E8F1;
+--ok:#12A36B;--bad:#E5484D;--warn:#F5A524;--r:14px;--sh:0 1px 2px rgba(2,11,45,.06),0 6px 20px rgba(2,11,45,.06)}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:"Inter","Segoe UI","Noto Sans","Noto Sans Gujarati","Nirmala UI","Shruti",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45}
+[hidden]{display:none!important}
+h1,h2,h3{margin:0;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{border:1px solid var(--line);background:var(--white);padding:9px 14px;border-radius:10px;cursor:pointer;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--cyan)}
+.btn.pri{background:var(--cyan);border-color:var(--cyan);color:var(--navy)}
+.btn.pri:hover{filter:brightness(.95)}
+.btn.dark{background:var(--navy);color:#fff;border-color:var(--navy)}
+.btn.bad{color:var(--bad)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(18,217,255,.2)}
+label{display:block;font-size:13px;font-weight:600;color:var(--mut);margin-bottom:5px}
+.fld{margin-bottom:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.err{color:var(--bad);font-size:13px;margin:6px 0;min-height:1em}
+/* login */
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(900px 500px at 80% -10%,rgba(18,217,255,.25),transparent),var(--navy)}
+.lcard{background:#fff;border-radius:20px;padding:32px;width:100%;max-width:400px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.04em}
+.logo i{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--cyan),#6EF0FF);display:inline-flex;align-items:center;justify-content:center;color:var(--navy);font-style:normal;font-weight:900}
+.lcard .sub{color:var(--mut);margin:10px 0 20px;font-size:14px}
+.lang-sw{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.lang-sw button{border:0;background:transparent;padding:5px 11px;cursor:pointer;font-weight:700;font-size:13px}
+.lang-sw button.on{background:var(--cyan);color:var(--navy)}
+.small{font-size:12px;color:var(--mut)}
+/* shell */
+#app{display:flex;min-height:100vh}
+#side{width:252px;background:var(--navy);color:#fff;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;flex:0 0 252px;z-index:30}
+#side .logo{padding:22px 20px;color:#fff;font-size:15px}
+#nav{flex:1;overflow:auto;padding:4px 12px}
+#nav button{display:flex;width:100%;align-items:center;gap:12px;background:transparent;border:0;color:#B7C2E6;padding:11px 12px;border-radius:10px;cursor:pointer;font-weight:600;text-align:left;margin-bottom:2px}
+#nav button:hover{background:rgba(255,255,255,.07);color:#fff}
+#nav button.on{background:rgba(18,217,255,.14);color:var(--cyan)}
+#nav .ic{width:20px;text-align:center}
+#side .foot{padding:14px 16px;border-top:1px solid rgba(255,255,255,.1)}
+#side .foot .btn{color:var(--ink);background:#fff}
+#main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:12px;padding:14px 24px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.top h2{font-size:20px;flex:1}
+#burger{display:none}
+#banner{margin:16px 24px 0}
+.bn{background:#FFF8E6;border:1px solid #F4D68B;border-radius:12px;padding:10px 14px;font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bn.old{background:#FDECEC;border-color:#F5B5B8}
+.bn span{flex:1;min-width:200px}
+#view{padding:20px 24px 60px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-bottom:18px}
+.card{background:#fff;border-radius:var(--r);box-shadow:var(--sh);padding:18px;border:1px solid var(--line)}
+.stat .lb{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.stat .vl{font-size:24px;font-weight:800;margin-top:6px;word-break:break-word}
+.stat .sb{font-size:12px;color:var(--mut);margin-top:4px}
+.stat.hero{background:var(--navy);color:#fff;border-color:var(--navy)}
+.stat.hero .lb,.stat.hero .sb{color:#9FB0E0}
+.stat.hero .vl{color:var(--cyan)}
+.stat.neg .vl{color:var(--bad)}
+.row2{display:grid;grid-template-columns:1.4fr 1fr;gap:14px;margin-bottom:18px}
+.card h3{font-size:15px;margin-bottom:12px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.filters>*{flex:1 1 140px;min-width:120px}
+.filters .btn{flex:0 0 auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pos{color:var(--ok);font-weight:700}.neg{color:var(--bad);font-weight:700}
+.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#E7F9FF;color:#04728A}
+.tag.t-income,.tag.t-deposit{background:#E4F7EE;color:#0B7A50}
+.tag.t-expense,.tag.t-withdrawal{background:#FDECEC;color:#B4252A}
+.tag.t-investment{background:#EAE9FF;color:#4B3FC2}
+.tag.t-parents{background:#FFF1DC;color:#9A5B00}
+.tag.t-helping{background:#FFE8F1;color:#A3205A}
+.tag.t-transfer,.tag.t-reconcile{background:#EEF1F6;color:#44506F}
+.empty{padding:26px;text-align:center;color:var(--mut)}
+.prog{height:8px;background:#E9EEF6;border-radius:99px;overflow:hidden;margin-top:8px}
+.prog>i{display:block;height:100%;background:var(--cyan)}
+.prog.over>i{background:var(--bad)}
+/* modal */
+#modal-root .ov{position:fixed;inset:0;background:rgba(2,11,45,.55);display:flex;align-items:center;justify-content:center;padding:14px;z-index:100}
+.modal{background:#fff;border-radius:18px;width:100%;max-width:560px;max-height:92vh;overflow:auto;padding:22px;box-shadow:0 30px 80px rgba(0,0,0,.4)}
+.modal h3{font-size:18px;margin-bottom:14px}
+.modal .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+#toast div{background:var(--navy);color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;box-shadow:var(--sh);max-width:90vw}
+#toast div.bad{background:var(--bad)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;cursor:pointer;font-weight:600}
+.tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+svg text{font-family:inherit}
+.note{background:#EAFBFF;border:1px solid #BDEFFB;border-radius:12px;padding:12px 14px;font-size:13px;margin-bottom:14px}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:14px}
+.kv b{text-align:right}
+.accgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-bottom:16px}
+.pr-head{display:none}
+/* responsive */
+@media(max-width:980px){.row2{grid-template-columns:1fr}}
+@media(max-width:820px){
+ #side{position:fixed;left:0;top:0;transform:translateX(-105%);transition:transform .2s}
+ #side.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.4)}
+ #burger{display:inline-flex}
+ .top{padding:12px 14px}.top h2{font-size:17px}
+ #view{padding:14px 14px 60px}#banner{margin:12px 14px 0}
+ .grid2{grid-template-columns:1fr}
+ .cards{grid-template-columns:1fr 1fr;gap:10px}
+ .stat .vl{font-size:18px}
+ table.rs thead{display:none}
+ table.rs,table.rs tbody,table.rs tr,table.rs td{display:block;width:100%}
+ table.rs tr{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;padding:6px 10px;background:#fff}
+ table.rs td{border:0;display:flex;justify-content:space-between;gap:12px;padding:5px 0;text-align:right}
+ table.rs td::before{content:attr(data-l);font-size:12px;color:var(--mut);font-weight:700;text-align:left;flex:0 0 38%}
+ table.rs td.num{white-space:normal}
+ table.rs td.ac{justify-content:flex-end}table.rs td.ac::before{display:none}
+ .lcard{padding:24px}
+}
+@media(max-width:420px){.cards{grid-template-columns:1fr}}
+@media print{
+ body{background:#fff}
+ #side,.top,#banner,.noprint,#toast,#modal-root,.filters,.tabs{display:none!important}
+ #main{display:block}#view{padding:0}
+ .card{box-shadow:none;border:1px solid #ccc;break-inside:avoid}
+ .pr-head{display:block;margin-bottom:12px}
+ table.rs thead{display:table-header-group}
+ .btn{display:none}
+}
+</style>
+</head>
+<body>
+<div id="login">
+ <form class="lcard" id="loginForm" autocomplete="on" novalidate>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px">
+   <div class="logo"><i>₹</i><span>MY MONEY CONTROL</span></div>
+   <div class="lang-sw" data-langsw></div>
+  </div>
+  <h2 data-i18n="login_title">Owner login</h2>
+  <p class="sub" data-i18n="login_sub">Private personal finance. Sign in to continue.</p>
+  <div class="fld"><label for="lEmail" data-i18n="email">Email</label><input id="lEmail" type="email" autocomplete="username" required></div>
+  <div class="fld"><label for="lPass" data-i18n="password">Password</label><input id="lPass" type="password" autocomplete="current-password" required></div>
+  <div class="err" id="lErr" role="alert"></div>
+  <button class="btn pri" style="width:100%;justify-content:center" id="lBtn" type="submit" data-i18n="signin">Sign in</button>
+  <p class="small" style="margin-top:16px" data-i18n="login_warn">Local-only login: it only keeps casual viewers out. It is not secure against anyone who can inspect or edit this file or your browser data. Data is stored only in this browser.</p>
+ </form>
+</div>
+<div id="app" hidden>
+ <aside id="side">
+  <div class="logo"><i>₹</i><span>MY MONEY CONTROL</span></div>
+  <nav id="nav"></nav>
+  <div class="foot"><button class="btn" style="width:100%;justify-content:center" data-act="logout" data-i18n="logout">Log out</button></div>
+ </aside>
+ <div id="main">
+  <header class="top">
+   <button class="btn" id="burger" data-act="menu" aria-label="Menu">☰</button>
+   <h2 id="ttl"></h2>
+   <div class="lang-sw" data-langsw></div>
+  </header>
+  <div id="banner"></div>
+  <main id="view"></main>
+ </div>
+</div>
+<div id="modal-root"></div>
+<div id="toast"></div>
+<script>
+'use strict';
+/* ================= i18n ================= */
+const I18N={
+en:{
+login_title:'Owner login',login_sub:'Private personal finance. Sign in to continue.',email:'Email',password:'Password',signin:'Sign in',
+login_warn:'Local-only login: it only keeps casual viewers out. It is not secure against anyone who can inspect or edit this file or your browser data. Data is stored only in this browser.',
+bad_login:'Incorrect email or password.',locked:'Too many attempts. Try again in {n} seconds.',logout:'Log out',
+nav_dashboard:'Dashboard',nav_income:'Income',nav_investment:'Investment',nav_expense:'Daily Expenses',nav_parents:'Parents & Others',nav_helping:'Helping Others',nav_allocation:'Allocation',nav_accounts:'Bank & Cash',nav_history:'Transactions',nav_reports:'Reports',nav_settings:'Backup & Settings',
+total_earn:'Total earnings',available:'Actual available money',unalloc:'Unallocated money',inv_bal:'Investment balance',daily_exp:'Daily expenses',parents_o:'Parents & others',helping_o:'Helping others',
+sub_invested:'Total invested',sub_spent:'Spent: {a}',sub_left:'Budget left: {a}',sub_allocated:'Allocated: {a}',sub_accts:'Across {n} accounts',sub_unalloc:'Income not yet assigned to a bucket',sub_income:'Money received (allocations excluded)',
+monthly_chart:'Monthly overview (last 6 months)',spend_split:'Spending split',recent:'Recent transactions',spending:'Spending',income_l:'Income',no_data:'Nothing here yet.',
+add:'Add',edit:'Edit',del:'Delete',save:'Save',cancel:'Cancel',close:'Close',confirm:'Confirm',date:'Date',amount:'Amount (₹)',account:'Account',method:'Payment method',notes:'Notes',actions:'Actions',search:'Search…',all:'All',type:'Type',category:'Category',from:'From',to:'To',title:'Title',balance:'Balance',total:'Total',count:'Count',
+add_income:'Add income',edit_income:'Edit income',add_investment:'Add investment',edit_investment:'Edit investment',add_expense:'Add expense',edit_expense:'Edit expense',add_parents:'Add payment',edit_parents:'Edit payment',add_helping:'Add help',edit_helping:'Edit help',
+f_source:'Source',f_description:'Description',f_inv_name:'Investment name',f_inv_type:'Investment type',f_platform:'Platform',f_exp_name:'Expense name',f_category:'Category',f_receiver:'Receiver name',f_relationship:'Relationship',f_reason:'Reason',f_person_org:'Person or organization',f_assist_type:'Donation / assistance type',f_purpose:'Purpose',
+auto_alloc:'Auto-allocate this income using my saved percentages',
+hist_income:'Income history',hist_investment:'Investment history',hist_expense:'Expense history',hist_parents:'History',hist_helping:'History',
+bucket_allocated:'Allocated',bucket_spent:'Spent',bucket_left:'Available budget',
+pm_cash:'Cash',pm_upi:'UPI',pm_bank:'Bank transfer',pm_card:'Card',pm_cheque:'Cheque',pm_other:'Other',
+inv_stocks:'Stocks',inv_mf:'Mutual fund',inv_sip:'SIP',inv_fd:'Fixed deposit',inv_gold:'Gold',inv_re:'Real estate',inv_crypto:'Crypto',inv_ppf:'PPF / NPS',inv_other:'Other',
+ex_food:'Food & dining',ex_groc:'Groceries',ex_trans:'Transport',ex_rent:'Rent',ex_util:'Utilities',ex_health:'Health',ex_edu:'Education',ex_shop:'Shopping',ex_ent:'Entertainment',ex_bills:'Bills',ex_other:'Other',
+rel_mother:'Mother',rel_father:'Father',rel_parents:'Parents',rel_sibling:'Sibling',rel_spouse:'Spouse',rel_relative:'Relative',rel_other:'Other',
+as_donation:'Donation',as_medical:'Medical help',as_edu:'Education help',as_food:'Food / relief',as_other:'Other',
+ty_income:'Income',ty_investment:'Investment',ty_expense:'Expense',ty_parents:'Parents & others',ty_helping:'Helping others',ty_deposit:'Deposit',ty_withdrawal:'Withdrawal',ty_transfer:'Transfer',ty_reconcile:'Reconciliation',
+alloc_title:'Allocation',alloc_intro:'Allocation only moves money between buckets. It never creates income. Unallocated = total income − total allocated.',
+alloc_unalloc:'Unallocated balance',alloc_pct_title:'Allocation percentages (saved)',alloc_pct_sum:'Total: {p}%',alloc_pct_save:'Save percentages',alloc_pct_bad:'Percentages must be numbers and total at most 100%.',
+alloc_run:'Allocate now',alloc_base:'Base amount to allocate by percentage (₹)',alloc_use_all:'Use full unallocated',alloc_pct:'%',alloc_manual:'Manual (₹)',alloc_result:'This allocation',alloc_hint:'Fill percentages, manual amounts, or both (combined). Percent is applied to the base amount; manual amounts are added.',
+alloc_done:'Allocation saved.',alloc_zero:'Nothing to allocate.',alloc_hist:'Allocation history',alloc_mode_percent:'Percent',alloc_mode_manual:'Manual',alloc_mode_combined:'Combined',alloc_mode_auto:'Auto (income)',
+limits_title:'Category-wise monthly budget limits',limits_hint:'Leave blank for no limit. Spending in a category cannot exceed its monthly limit.',limits_save:'Save limits',limits_saved:'Limits saved.',limit_used:'{a} of {b}',
+acc_add:'Add account',acc_edit:'Edit account',acc_name:'Account name',acc_type:'Account type',acc_bank:'Bank account',acc_cash:'Cash wallet',acc_open:'Opening balance (₹)',acc_deposit:'Deposit',acc_withdraw:'Withdraw',acc_transfer:'Transfer',acc_recon:'Reconcile',acc_hist:'History',
+acc_from:'From account',acc_to:'To account',acc_stmt:'Actual balance (bank statement / cash counted) (₹)',acc_recon_info:'Current app balance: {a}. A difference is recorded as an adjustment (not income or expense).',
+acc_none:'Add a bank account or cash wallet to start.',acc_in_use:'This account has transactions and cannot be deleted.',acc_last_rec:'Last reconciled: {d}',acc_never:'Never reconciled',
+acc_history_for:'Transactions for {n}',acc_connect_title:'Bank connections (future)',acc_connect_txt:'No real bank connection exists now. The app is built around a connector interface (authorize, fetch transactions, map to local transactions) so an authorized provider could be plugged in later. Today every account uses the Manual connector.',acc_connector:'Connector',
+hist_title:'All transactions',f_type:'Type',f_account:'Account',f_cat_any:'Any category',reset:'Reset',showing:'Showing {n} of {m}',
+rep_kind:'Report',rep_summary:'Summary',rep_investment:'Investment report',rep_expense:'Expense report',rep_contribution:'Contribution report',rep_period:'Period',rep_daily:'Daily',rep_weekly:'Weekly',rep_monthly:'Monthly',rep_yearly:'Yearly',rep_date:'Reference date',rep_range:'Range: {a} to {b}',
+rep_csv:'Export CSV',rep_print:'Print / Save as PDF',rep_by_cat:'By category',rep_by_person:'By receiver / platform',rep_net:'Net (income − spending)',rep_share:'Share of income',rep_generated:'Generated {d}',rep_pdf_hint:'In the print dialog choose "Save as PDF".',rep_contrib_note:'Contributions = investments + parents & others + helping others.',
+set_backup:'Backup & restore',set_backup_txt:'IndexedDB and localStorage are stored only in this browser and are not synced to any cloud. Clearing browser data, changing browser/device or using private mode can erase all records. Download a backup regularly.',
+set_download:'Download backup (JSON)',set_restore:'Restore from backup file',set_restore_confirm:'Restoring replaces ALL current data with the backup. Continue?',set_restored:'Backup restored.',set_backup_done:'Backup downloaded.',
+set_security:'Security note',set_security_txt:'Login is local-only. The password is not stored in plain text here, but anyone who can inspect or edit this file or your browser profile can bypass it. Data is not encrypted.',
+set_audit:'Audit log',set_danger:'Reset all data',set_reset_confirm:'This deletes ALL data in this browser. Type RESET to confirm.',set_reset_done:'All data erased.',
+bn_never:'Backup reminder: your data lives only in this browser. Clearing browser data can erase it. You have never downloaded a backup.',bn_old:'Backup reminder: last backup was {n} days ago. Data lives only in this browser; clearing it erases records.',bn_ok:'Last backup: {d}. Data lives only in this browser.',bn_btn:'Download backup',
+err_amount:'Enter a valid amount greater than zero (max 2 decimals).',err_date:'Enter a valid date.',err_required:'{f} is required.',err_acct_neg:'Not enough money in account "{n}" (short by {a}).',err_unalloc_neg:'Unallocated money cannot go below zero (short by {a}).',err_bucket_neg:'Not enough budget in {b} (short by {a}). Allocate more first.',err_limit:'Monthly limit for this category is {l}; this would make it {u}.',err_dup:'A matching transaction already exists (same type, date, amount, account, name and notes). Change a detail or add a note if this is intentional.',err_same_acct:'Choose two different accounts.',err_no_acct:'Create an account first (Bank & Cash).',err_bad_backup:'Invalid backup file: {m}',err_pct:'Enter valid percentages (0–100).',err_open:'Opening balance must be 0 or more.',err_name:'Name is required.',err_storage:'Browser storage is unavailable; changes will not be saved.',
+saved:'Saved.',deleted:'Deleted.',confirm_del:'Delete this record? Balances will be recalculated.',
+alloc_linked_del:'Its automatic allocations will be removed too.',
+lang_name:'English'
+},
+gu:{
+login_title:'માલિક લૉગિન',login_sub:'ખાનગી અંગત નાણાકીય વ્યવસ્થાપન. આગળ વધવા સાઇન ઇન કરો.',email:'ઇમેઇલ',password:'પાસવર્ડ',signin:'સાઇન ઇન',
+login_warn:'ફક્ત સ્થાનિક લૉગિન: તે માત્ર સામાન્ય દર્શકોને રોકે છે. આ ફાઇલ અથવા બ્રાઉઝર ડેટા તપાસી/બદલી શકનાર સામે તે સુરક્ષિત નથી. ડેટા ફક્ત આ બ્રાઉઝરમાં સંગ્રહાય છે.',
+bad_login:'ઇમેઇલ અથવા પાસવર્ડ ખોટો છે.',locked:'ઘણા પ્રયાસો. {n} સેકન્ડ પછી ફરી પ્રયાસ કરો.',logout:'લૉગ આઉટ',
+nav_dashboard:'ડેશબોર્ડ',nav_income:'આવક',nav_investment:'રોકાણ',nav_expense:'દૈનિક ખર્ચ',nav_parents:'માતા-પિતા અને અન્ય',nav_helping:'અન્યને મદદ',nav_allocation:'ફાળવણી',nav_accounts:'બેંક અને રોકડ',nav_history:'વ્યવહારો',nav_reports:'અહેવાલો',nav_settings:'બેકઅપ અને સેટિંગ્સ',
+total_earn:'કુલ કમાણી',available:'વાસ્તવિક ઉપલબ્ધ રકમ',unalloc:'અનફાળવેલ રકમ',inv_bal:'રોકાણ બેલેન્સ',daily_exp:'દૈનિક ખર્ચ',parents_o:'માતા-પિતા અને અન્ય',helping_o:'અન્યને મદદ',
+sub_invested:'કુલ રોકાણ',sub_spent:'ખર્ચ: {a}',sub_left:'બાકી બજેટ: {a}',sub_allocated:'ફાળવેલ: {a}',sub_accts:'{n} ખાતાઓમાં',sub_unalloc:'હજુ કોઈ ખાતામાં ન ફાળવેલ આવક',sub_income:'મળેલી રકમ (ફાળવણી સિવાય)',
+monthly_chart:'માસિક ઝાંખી (છેલ્લા 6 મહિના)',spend_split:'ખર્ચનું વિભાજન',recent:'તાજેતરના વ્યવહારો',spending:'ખર્ચ',income_l:'આવક',no_data:'હજુ કંઈ નથી.',
+add:'ઉમેરો',edit:'ફેરફાર',del:'કાઢી નાખો',save:'સાચવો',cancel:'રદ કરો',close:'બંધ કરો',confirm:'પુષ્ટિ કરો',date:'તારીખ',amount:'રકમ (₹)',account:'ખાતું',method:'ચુકવણી પદ્ધતિ',notes:'નોંધ',actions:'ક્રિયાઓ',search:'શોધો…',all:'બધા',type:'પ્રકાર',category:'શ્રેણી',from:'થી',to:'સુધી',title:'શીર્ષક',balance:'બાકી રકમ',total:'કુલ',count:'સંખ્યા',
+add_income:'આવક ઉમેરો',edit_income:'આવક સુધારો',add_investment:'રોકાણ ઉમેરો',edit_investment:'રોકાણ સુધારો',add_expense:'ખર્ચ ઉમેરો',edit_expense:'ખર્ચ સુધારો',add_parents:'ચુકવણી ઉમેરો',edit_parents:'ચુકવણી સુધારો',add_helping:'મદદ ઉમેરો',edit_helping:'મદદ સુધારો',
+f_source:'સ્ત્રોત',f_description:'વર્ણન',f_inv_name:'રોકાણનું નામ',f_inv_type:'રોકાણનો પ્રકાર',f_platform:'પ્લેટફોર્મ',f_exp_name:'ખર્ચનું નામ',f_category:'શ્રેણી',f_receiver:'મેળવનારનું નામ',f_relationship:'સંબંધ',f_reason:'કારણ',f_person_org:'વ્યક્તિ અથવા સંસ્થા',f_assist_type:'દાન / સહાયનો પ્રકાર',f_purpose:'હેતુ',
+auto_alloc:'મારી સાચવેલી ટકાવારી પ્રમાણે આ આવક આપોઆપ ફાળવો',
+hist_income:'આવકનો ઇતિહાસ',hist_investment:'રોકાણનો ઇતિહાસ',hist_expense:'ખર્ચનો ઇતિહાસ',hist_parents:'ઇતિહાસ',hist_helping:'ઇતિહાસ',
+bucket_allocated:'ફાળવેલ',bucket_spent:'ખર્ચ્યા',bucket_left:'ઉપલબ્ધ બજેટ',
+pm_cash:'રોકડ',pm_upi:'UPI',pm_bank:'બેંક ટ્રાન્સફર',pm_card:'કાર્ડ',pm_cheque:'ચેક',pm_other:'અન્ય',
+inv_stocks:'શેર',inv_mf:'મ્યુચ્યુઅલ ફંડ',inv_sip:'SIP',inv_fd:'ફિક્સ્ડ ડિપોઝિટ',inv_gold:'સોનું',inv_re:'સ્થાવર મિલકત',inv_crypto:'ક્રિપ્ટો',inv_ppf:'PPF / NPS',inv_other:'અન્ય',
+ex_food:'ભોજન',ex_groc:'કરિયાણું',ex_trans:'મુસાફરી',ex_rent:'ભાડું',ex_util:'ઉપયોગિતા',ex_health:'આરોગ્ય',ex_edu:'શિક્ષણ',ex_shop:'ખરીદી',ex_ent:'મનોરંજન',ex_bills:'બિલ',ex_other:'અન્ય',
+rel_mother:'માતા',rel_father:'પિતા',rel_parents:'માતા-પિતા',rel_sibling:'ભાઈ-બહેન',rel_spouse:'જીવનસાથી',rel_relative:'સગા',rel_other:'અન્ય',
+as_donation:'દાન',as_medical:'તબીબી સહાય',as_edu:'શિક્ષણ સહાય',as_food:'ભોજન / રાહત',as_other:'અન્ય',
+ty_income:'આવક',ty_investment:'રોકાણ',ty_expense:'ખર્ચ',ty_parents:'માતા-પિતા અને અન્ય',ty_helping:'અન્યને મદદ',ty_deposit:'જમા',ty_withdrawal:'ઉપાડ',ty_transfer:'ટ્રાન્સફર',ty_reconcile:'મેળવણી',
+alloc_title:'ફાળવણી',alloc_intro:'ફાળવણી ફક્ત પૈસા એક વિભાગમાંથી બીજામાં ખસેડે છે. તે ક્યારેય આવક બનાવતી નથી. અનફાળવેલ = કુલ આવક − કુલ ફાળવેલ.',
+alloc_unalloc:'અનફાળવેલ બાકી',alloc_pct_title:'ફાળવણીની ટકાવારી (સાચવેલ)',alloc_pct_sum:'કુલ: {p}%',alloc_pct_save:'ટકાવારી સાચવો',alloc_pct_bad:'ટકાવારી સંખ્યા હોવી જોઈએ અને કુલ 100% થી વધુ ન હોય.',
+alloc_run:'હમણાં ફાળવો',alloc_base:'ટકાવારીથી ફાળવવાની મૂળ રકમ (₹)',alloc_use_all:'સંપૂર્ણ અનફાળવેલ વાપરો',alloc_pct:'%',alloc_manual:'મેન્યુઅલ (₹)',alloc_result:'આ ફાળવણી',alloc_hint:'ટકાવારી, મેન્યુઅલ રકમ અથવા બંને (સંયુક્ત) ભરો. ટકાવારી મૂળ રકમ પર લાગુ થાય છે; મેન્યુઅલ રકમ ઉમેરાય છે.',
+alloc_done:'ફાળવણી સચવાઈ.',alloc_zero:'ફાળવવા માટે કંઈ નથી.',alloc_hist:'ફાળવણીનો ઇતિહાસ',alloc_mode_percent:'ટકાવારી',alloc_mode_manual:'મેન્યુઅલ',alloc_mode_combined:'સંયુક્ત',alloc_mode_auto:'આપોઆપ (આવક)',
+limits_title:'શ્રેણી મુજબ માસિક બજેટ મર્યાદા',limits_hint:'મર્યાદા ન જોઈએ તો ખાલી રાખો. શ્રેણીનો ખર્ચ તેની માસિક મર્યાદાથી વધી શકતો નથી.',limits_save:'મર્યાદા સાચવો',limits_saved:'મર્યાદા સચવાઈ.',limit_used:'{b} માંથી {a}',
+acc_add:'ખાતું ઉમેરો',acc_edit:'ખાતું સુધારો',acc_name:'ખાતાનું નામ',acc_type:'ખાતાનો પ્રકાર',acc_bank:'બેંક ખાતું',acc_cash:'રોકડ વૉલેટ',acc_open:'શરૂઆતની બાકી રકમ (₹)',acc_deposit:'જમા',acc_withdraw:'ઉપાડ',acc_transfer:'ટ્રાન્સફર',acc_recon:'મેળવણી',acc_hist:'ઇતિહાસ',
+acc_from:'ક્યાંથી ખાતું',acc_to:'ક્યાં ખાતું',acc_stmt:'વાસ્તવિક બાકી (બેંક સ્ટેટમેન્ટ / ગણેલી રોકડ) (₹)',acc_recon_info:'એપમાં હાલની બાકી: {a}. તફાવત સમાયોજન તરીકે નોંધાશે (આવક કે ખર્ચ નહીં).',
+acc_none:'શરૂ કરવા બેંક ખાતું અથવા રોકડ વૉલેટ ઉમેરો.',acc_in_use:'આ ખાતામાં વ્યવહારો છે, તેથી કાઢી શકાતું નથી.',acc_last_rec:'છેલ્લી મેળવણી: {d}',acc_never:'ક્યારેય મેળવણી નથી થઈ',
+acc_history_for:'{n} ના વ્યવહારો',acc_connect_title:'બેંક કનેક્શન (ભવિષ્યમાં)',acc_connect_txt:'હાલમાં કોઈ વાસ્તવિક બેંક કનેક્શન નથી. એપ કનેક્ટર ઇન્ટરફેસ (અધિકૃતિ, વ્યવહારો મેળવવા, સ્થાનિક વ્યવહારોમાં નકશો) પર બનેલી છે, જેથી ભવિષ્યમાં અધિકૃત પ્રદાતા જોડી શકાય. આજે દરેક ખાતું મેન્યુઅલ કનેક્ટર વાપરે છે.',acc_connector:'કનેક્ટર',
+hist_title:'બધા વ્યવહારો',f_type:'પ્રકાર',f_account:'ખાતું',f_cat_any:'કોઈપણ શ્રેણી',reset:'રીસેટ',showing:'{m} માંથી {n} દર્શાવ્યા',
+rep_kind:'અહેવાલ',rep_summary:'સારાંશ',rep_investment:'રોકાણ અહેવાલ',rep_expense:'ખર્ચ અહેવાલ',rep_contribution:'યોગદાન અહેવાલ',rep_period:'સમયગાળો',rep_daily:'દૈનિક',rep_weekly:'સાપ્તાહિક',rep_monthly:'માસિક',rep_yearly:'વાર્ષિક',rep_date:'સંદર્ભ તારીખ',rep_range:'શ્રેણી: {a} થી {b}',
+rep_csv:'CSV નિકાસ',rep_print:'પ્રિન્ટ / PDF તરીકે સાચવો',rep_by_cat:'શ્રેણી મુજબ',rep_by_person:'મેળવનાર / પ્લેટફોર્મ મુજબ',rep_net:'ચોખ્ખું (આવક − ખર્ચ)',rep_share:'આવકનો હિસ્સો',rep_generated:'બનાવ્યું {d}',rep_pdf_hint:'પ્રિન્ટ વિન્ડોમાં "PDF તરીકે સાચવો" પસંદ કરો.',rep_contrib_note:'યોગદાન = રોકાણ + માતા-પિતા અને અન્ય + અન્યને મદદ.',
+set_backup:'બેકઅપ અને પુનઃસ્થાપના',set_backup_txt:'IndexedDB અને localStorage ફક્ત આ બ્રાઉઝરમાં સંગ્રહાય છે અને કોઈ ક્લાઉડ સાથે સિંક થતા નથી. બ્રાઉઝર ડેટા સાફ કરવાથી, બ્રાઉઝર/ડિવાઇસ બદલવાથી અથવા પ્રાઇવેટ મોડથી બધા રેકોર્ડ ભૂંસાઈ શકે છે. નિયમિત બેકઅપ ડાઉનલોડ કરો.',
+set_download:'બેકઅપ ડાઉનલોડ કરો (JSON)',set_restore:'બેકઅપ ફાઇલમાંથી પુનઃસ્થાપિત કરો',set_restore_confirm:'પુનઃસ્થાપનાથી હાલનો બધો ડેટા બેકઅપથી બદલાઈ જશે. ચાલુ રાખીએ?',set_restored:'બેકઅપ પુનઃસ્થાપિત થયું.',set_backup_done:'બેકઅપ ડાઉનલોડ થયું.',
+set_security:'સુરક્ષા નોંધ',set_security_txt:'લૉગિન ફક્ત સ્થાનિક છે. પાસવર્ડ અહીં સાદા લખાણમાં સંગ્રહાયો નથી, પરંતુ આ ફાઇલ અથવા બ્રાઉઝર પ્રોફાઇલ તપાસી/બદલી શકનાર તેને બાયપાસ કરી શકે છે. ડેટા એન્ક્રિપ્ટેડ નથી.',
+set_audit:'ઓડિટ લૉગ',set_danger:'બધો ડેટા રીસેટ કરો',set_reset_confirm:'આ બ્રાઉઝરનો બધો ડેટા ભૂંસાઈ જશે. પુષ્ટિ માટે RESET લખો.',set_reset_done:'બધો ડેટા ભૂંસાઈ ગયો.',
+bn_never:'બેકઅપ યાદ: તમારો ડેટા ફક્ત આ બ્રાઉઝરમાં છે. બ્રાઉઝર ડેટા સાફ કરવાથી તે ભૂંસાઈ શકે છે. તમે હજુ સુધી બેકઅપ ડાઉનલોડ કર્યું નથી.',bn_old:'બેકઅપ યાદ: છેલ્લું બેકઅપ {n} દિવસ પહેલાં હતું. ડેટા ફક્ત આ બ્રાઉઝરમાં છે; તે સાફ થતાં રેકોર્ડ ભૂંસાય છે.',bn_ok:'છેલ્લું બેકઅપ: {d}. ડેટા ફક્ત આ બ્રાઉઝરમાં છે.',bn_btn:'બેકઅપ ડાઉનલોડ કરો',
+err_amount:'શૂન્યથી વધુ માન્ય રકમ લખો (વધુમાં વધુ 2 દશાંશ).',err_date:'માન્ય તારીખ લખો.',err_required:'{f} જરૂરી છે.',err_acct_neg:'ખાતા "{n}" માં પૂરતા પૈસા નથી ({a} ઓછા).',err_unalloc_neg:'અનફાળવેલ રકમ શૂન્યથી નીચે જઈ શકતી નથી ({a} ઓછા).',err_bucket_neg:'{b} માં પૂરતું બજેટ નથી ({a} ઓછું). પહેલાં વધુ ફાળવો.',err_limit:'આ શ્રેણીની માસિક મર્યાદા {l} છે; આથી તે {u} થઈ જશે.',err_dup:'સમાન વ્યવહાર પહેલેથી છે (સમાન પ્રકાર, તારીખ, રકમ, ખાતું, નામ અને નોંધ). જાણીજોઈને હોય તો કોઈ વિગત બદલો અથવા નોંધ ઉમેરો.',err_same_acct:'બે અલગ ખાતાં પસંદ કરો.',err_no_acct:'પહેલાં ખાતું બનાવો (બેંક અને રોકડ).',err_bad_backup:'અમાન્ય બેકઅપ ફાઇલ: {m}',err_pct:'માન્ય ટકાવારી લખો (0–100).',err_open:'શરૂઆતની બાકી 0 અથવા વધુ હોવી જોઈએ.',err_name:'નામ જરૂરી છે.',err_storage:'બ્રાઉઝર સંગ્રહ ઉપલબ્ધ નથી; ફેરફારો સચવાશે નહીં.',
+saved:'સચવાયું.',deleted:'કાઢી નાખ્યું.',confirm_del:'આ રેકોર્ડ કાઢી નાખીએ? બાકી રકમ ફરી ગણાશે.',
+alloc_linked_del:'તેની આપોઆપ ફાળવણી પણ દૂર થશે.',
+lang_name:'ગુજરાતી'
+}};
+
+/* ================= utils ================= */
+let LANG=(()=>{try{return localStorage.getItem('mmc_lang')==='gu'?'gu':'en'}catch(e){return 'en'}})();
+function t(k,p){let s=(I18N[LANG]&&I18N[LANG][k])||I18N.en[k]||k;if(p)for(const x in p)s=s.split('{'+x+'}').join(p[x]);return s}
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
+function parseMoney(s){s=String(s==null?'':s).trim().replace(/[,\s₹]/g,'');if(!/^\d{1,12}(\.\d{1,2})?$/.test(s))return null;const q=s.split('.');return parseInt(q[0],10)*100+parseInt(((q[1]||'')+'00').slice(0,2),10)}
+function parsePct(s){s=String(s==null?'':s).trim();if(s==='')return 0;if(!/^\d{1,3}(\.\d{1,2})?$/.test(s))return null;const q=s.split('.');const v=parseInt(q[0],10)*100+parseInt(((q[1]||'')+'00').slice(0,2),10);return v>10000?null:v}
+function fmt(p){const n=p<0;p=Math.abs(p);return (n?'-':'')+'₹'+Math.floor(p/100).toLocaleString('en-IN')+'.'+String(p%100).padStart(2,'0')}
+function toInput(p){p=Math.abs(p);return Math.floor(p/100)+'.'+String(p%100).padStart(2,'0')}
+function pctStr(bp){return (bp/100).toFixed(2).replace(/\.00$/,'')}
+const pad=n=>String(n).padStart(2,'0');
+function today(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function validDate(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const [y,m,d]=s.split('-').map(Number);if(y<2000||y>2100)return false;const x=new Date(y,m-1,d);return x.getFullYear()===y&&x.getMonth()===m-1&&x.getDate()===d}
+function addDays(s,n){const [y,m,d]=s.split('-').map(Number);const x=new Date(y,m-1,d+n);return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate())}
+function fmtDate(s){if(!s)return '';const [y,m,d]=s.split('-');return d+'/'+m+'/'+y}
+function download(name,text,mime){const b=new Blob([text],{type:mime||'application/octet-stream'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+
+/* ============ SHA-256 (pure JS, works on file://) ============ */
+const K256=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+const _enc=new TextEncoder(),_w=new Uint32Array(64);
+function sha256(msg){
+ const bytes=_enc.encode(msg),l=bytes.length,nb=((l+9+63)>>6)<<6,buf=new Uint8Array(nb);
+ buf.set(bytes);buf[l]=0x80;const dv=new DataView(buf.buffer);
+ dv.setUint32(nb-8,Math.floor(l*8/4294967296));dv.setUint32(nb-4,(l*8)>>>0);
+ let h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;
+ const w=_w;
+ for(let o=0;o<nb;o+=64){
+  for(let i=0;i<16;i++)w[i]=dv.getUint32(o+i*4);
+  for(let i=16;i<64;i++){const a=w[i-15],b=w[i-2];
+   const s0=((a>>>7)|(a<<25))^((a>>>18)|(a<<14))^(a>>>3);
+   const s1=((b>>>17)|(b<<15))^((b>>>19)|(b<<13))^(b>>>10);
+   w[i]=(w[i-16]+s0+w[i-7]+s1)|0}
+  let a=h0,b=h1,c=h2,d=h3,e=h4,f=h5,g=h6,h=h7;
+  for(let i=0;i<64;i++){
+   const S1=((e>>>6)|(e<<26))^((e>>>11)|(e<<21))^((e>>>25)|(e<<7));
+   const ch=(e&f)^(~e&g);const t1=(h+S1+ch+K256[i]+w[i])|0;
+   const S0=((a>>>2)|(a<<30))^((a>>>13)|(a<<19))^((a>>>22)|(a<<10));
+   const mj=(a&b)^(a&c)^(b&c);const t2=(S0+mj)|0;
+   h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0}
+  h0=(h0+a)|0;h1=(h1+b)|0;h2=(h2+c)|0;h3=(h3+d)|0;h4=(h4+e)|0;h5=(h5+f)|0;h6=(h6+g)|0;h7=(h7+h)|0}
+ return [h0,h1,h2,h3,h4,h5,h6,h7].map(x=>(x>>>0).toString(16).padStart(8,'0')).join('');
+}
+/* Login: only a salted, iterated hash of "salt|email|password" is stored — never the password itself. */
+const AUTH_SALT='MMC-v1-7f3a9c21d84be650';
+const AUTH_HASH='1fc80dfe172088e231d7ae0485e495a207deb3c91988e06cdd3eacf222a342e4';
+function authHash(email,pw){let x=sha256(AUTH_SALT+'|'+email.trim().toLowerCase()+'|'+pw);for(let i=0;i<60000;i++)x=sha256(x+AUTH_SALT);return x}
+
+/* ================= IndexedDB ================= */
+const STORES=['accounts','txns','allocs','audit','kv'];
+const DB={db:null,ok:false,
+ open(){return new Promise(res=>{try{const r=indexedDB.open('MyMoneyControlDB',1);
+  r.onupgradeneeded=()=>{STORES.forEach(n=>{if(!r.result.objectStoreNames.contains(n))r.result.createObjectStore(n,{keyPath:n==='kv'?'k':'id'})})};
+  r.onsuccess=()=>{this.db=r.result;this.ok=true;res(true)};r.onerror=()=>res(false);r.onblocked=()=>res(false)}catch(e){res(false)}})},
+ all(n){return new Promise(res=>{if(!this.ok)return res([]);const q=this.db.transaction(n).objectStore(n).getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>res([])})},
+ write(ops){return new Promise((res,rej)=>{if(!this.ok||!ops.length)return res();
+  const tx=this.db.transaction([...new Set(ops.map(o=>o[0]))],'readwrite');
+  ops.forEach(o=>tx.objectStore(o[0])[o[1]](o[2]));tx.oncomplete=()=>res();tx.onabort=tx.onerror=()=>rej(tx.error||new Error('write failed'))})},
+ clearAll(){return this.write([]).then(()=>new Promise((res,rej)=>{if(!this.ok)return res();const tx=this.db.transaction(STORES,'readwrite');STORES.forEach(n=>tx.objectStore(n).clear());tx.oncomplete=()=>res();tx.onerror=tx.onabort=()=>rej(tx.error)}))}
+};
+
+/* ================= state & domain ================= */
+const BUCKETS=['investment','expense','parents','helping'];
+const SPEND=BUCKETS;
+let S={accounts:[],txns:[],allocs:[],audit:[],kv:{}};
+const DEF_PCT={investment:2500,expense:5000,parents:1500,helping:1000};
+const OPTS={
+ investment:['inv_stocks','inv_mf','inv_sip','inv_fd','inv_gold','inv_re','inv_crypto','inv_ppf','inv_other'],
+ expense:['ex_food','ex_groc','ex_trans','ex_rent','ex_util','ex_health','ex_edu','ex_shop','ex_ent','ex_bills','ex_other'],
+ parents:['rel_mother','rel_father','rel_parents','rel_sibling','rel_spouse','rel_relative','rel_other'],
+ helping:['as_donation','as_medical','as_edu','as_food','as_other']};
+const METHODS=['pm_cash','pm_upi','pm_bank','pm_card','pm_cheque','pm_other'];
+const ALLTYPES=['income','investment','expense','parents','helping','deposit','withdrawal','transfer','reconcile'];
+const getPct=()=>Object.assign({},DEF_PCT,(S.kv.pct||{}));
+const getLimits=()=>S.kv.limits||{};
+const acct=id=>S.accounts.find(a=>a.id===id);
+const acctName=id=>{const a=acct(id);return a?a.name:'—'};
+
+function accDelta(x,id){
+ switch(x.type){
+  case 'income':case 'deposit':case 'reconcile':return x.accountId===id?x.amount:0;
+  case 'investment':case 'expense':case 'parents':case 'helping':case 'withdrawal':return x.accountId===id?-x.amount:0;
+  case 'transfer':return (x.toAccountId===id?x.amount:0)-(x.accountId===id?x.amount:0);
+ }return 0}
+function calc(st){
+ const bal={};st.accounts.forEach(a=>bal[a.id]=a.opening);
+ let income=0;const spent={investment:0,expense:0,parents:0,helping:0};
+ st.txns.forEach(x=>{
+  if(x.type==='income')income+=x.amount;
+  if(SPEND.includes(x.type))spent[x.type]+=x.amount;
+  if(x.type==='transfer'){if(x.accountId in bal)bal[x.accountId]-=x.amount;if(x.toAccountId in bal)bal[x.toAccountId]+=x.amount}
+  else if(x.accountId in bal)bal[x.accountId]+=accDelta(x,x.accountId)});
+ const alloc={investment:0,expense:0,parents:0,helping:0};let totalAlloc=0;
+ st.allocs.forEach(a=>{alloc[a.bucket]+=a.amount;totalAlloc+=a.amount});
+ const remain={};BUCKETS.forEach(b=>remain[b]=alloc[b]-spent[b]);
+ let available=0;for(const k in bal)available+=bal[k];
+ return {bal,income,spent,alloc,totalAlloc,unalloc:income-totalAlloc,remain,available};
+}
+const bucketName=b=>t('ty_'+b);
+function validate(next){
+ const c=calc(next);
+ for(const a of next.accounts)if(c.bal[a.id]<0)return t('err_acct_neg',{n:a.name,a:fmt(-c.bal[a.id])});
+ if(c.unalloc<0)return t('err_unalloc_neg',{a:fmt(-c.unalloc)});
+ for(const b of BUCKETS)if(c.remain[b]<0)return t('err_bucket_neg',{b:bucketName(b),a:fmt(-c.remain[b])});
+ return null}
+function sig(x){return [x.type,x.date,x.amount,x.accountId,x.toAccountId||'',(x.title||'').trim().toLowerCase(),x.cat||'',(x.notes||x.purpose||'').trim().toLowerCase()].join('|')}
+function limitErr(next,x){
+ if(!SPEND.includes(x.type)||!x.cat)return null;
+ const lim=getLimits()[x.type+':'+x.cat];if(!lim)return null;
+ const ym=x.date.slice(0,7);let u=0;
+ next.txns.forEach(y=>{if(y.type===x.type&&y.cat===x.cat&&y.date.slice(0,7)===ym)u+=y.amount});
+ return u>lim?t('err_limit',{l:fmt(lim),u:fmt(u)}):null}
+function mkAudit(action,entity,summary){return {id:uid(),ts:new Date().toISOString(),action,entity,summary}}
+/* single commit path: validate -> write to IndexedDB atomically -> update memory */
+async function commit(next,ops,auditEntries){
+ const err=validate(next);if(err)return err;
+ try{await DB.write(ops.concat(auditEntries.map(a=>['audit','put',a])))}catch(e){return t('err_storage')}
+ S.accounts=next.accounts;S.txns=next.txns;S.allocs=next.allocs;
+ auditEntries.forEach(a=>S.audit.unshift(a));return null}
+const stateCopy=()=>({accounts:S.accounts,txns:S.txns,allocs:S.allocs});
+
+async function saveTxn(rec,opts={}){
+ if(!rec.id)rec.id=uid();
+ const ex=S.txns.find(x=>x.id===rec.id);
+ if(rec.type!=='reconcile'&&!(Number.isInteger(rec.amount)&&rec.amount>0))return t('err_amount');
+ if(!validDate(rec.date))return t('err_date');
+ if(!acct(rec.accountId))return t('err_no_acct');
+ if(rec.type==='transfer'&&(!acct(rec.toAccountId)||rec.toAccountId===rec.accountId))return t('err_same_acct');
+ const s=sig(rec);
+ if(S.txns.some(x=>x.id!==rec.id&&sig(x)===s))return t('err_dup');
+ if(!ex)rec.createdAt=new Date().toISOString();else rec.createdAt=ex.createdAt;
+ rec.updatedAt=new Date().toISOString();
+ const txns=ex?S.txns.map(x=>x.id===rec.id?rec:x):S.txns.concat([rec]);
+ let allocs=S.allocs;const ops=[['txns','put',rec]];
+ if(!ex&&rec.type==='income'&&opts.auto){
+  const pct=getPct(),add=[];
+  BUCKETS.forEach(b=>{const amt=Math.floor(rec.amount*pct[b]/10000);if(amt>0)add.push({id:uid(),date:rec.date,bucket:b,amount:amt,mode:'auto',incomeId:rec.id,createdAt:new Date().toISOString()})});
+  add.forEach(a=>ops.push(['allocs','put',a]));allocs=allocs.concat(add)}
+ const next={accounts:S.accounts,txns,allocs};
+ const le=limitErr(next,rec);if(le)return le;
+ return commit(next,ops,[mkAudit(ex?'edit':'add',rec.type,(rec.title||rec.type)+' '+fmt(rec.amount)+' '+rec.date)]);
+}
+async function deleteTxn(id){
+ const x=S.txns.find(y=>y.id===id);if(!x)return null;
+ const txns=S.txns.filter(y=>y.id!==id);const ops=[['txns','delete',id]];let allocs=S.allocs;
+ if(x.type==='income'){allocs.filter(a=>a.incomeId===id).forEach(a=>ops.push(['allocs','delete',a.id]));allocs=allocs.filter(a=>a.incomeId!==id)}
+ return commit({accounts:S.accounts,txns,allocs},ops,[mkAudit('delete',x.type,(x.title||x.type)+' '+fmt(x.amount)+' '+x.date)]);
+}
+async function saveAllocation(rows,mode){
+ const add=rows.filter(r=>r.amount>0).map(r=>({id:uid(),date:today(),bucket:r.bucket,amount:r.amount,mode,createdAt:new Date().toISOString()}));
+ if(!add.length)return t('alloc_zero');
+ const sum=add.reduce((s,a)=>s+a.amount,0);
+ return commit({accounts:S.accounts,txns:S.txns,allocs:S.allocs.concat(add)},add.map(a=>['allocs','put',a]),[mkAudit('allocate','allocation',mode+' '+fmt(sum))]);
+}
+async function deleteAlloc(id){
+ const a=S.allocs.find(x=>x.id===id);if(!a)return null;
+ return commit({accounts:S.accounts,txns:S.txns,allocs:S.allocs.filter(x=>x.id!==id)},[['allocs','delete',id]],[mkAudit('delete','allocation',bucketName(a.bucket)+' '+fmt(a.amount))]);
+}
+async function saveAccount(a){
+ const ex=S.accounts.find(x=>x.id===a.id);
+ if(!a.id)a.id=uid();
+ const accounts=ex?S.accounts.map(x=>x.id===a.id?Object.assign({},x,a):x):S.accounts.concat([Object.assign({connector:'manual',externalRef:null,createdAt:new Date().toISOString()},a)]);
+ const rec=accounts.find(x=>x.id===a.id);
+ return commit({accounts,txns:S.txns,allocs:S.allocs},[['accounts','put',rec]],[mkAudit(ex?'edit':'add','account',rec.name+' '+fmt(rec.opening))]);
+}
+async function deleteAccount(id){
+ if(S.txns.some(x=>x.accountId===id||x.toAccountId===id))return t('acc_in_use');
+ const a=acct(id);
+ return commit({accounts:S.accounts.filter(x=>x.id!==id),txns:S.txns,allocs:S.allocs},[['accounts','delete',id]],[mkAudit('delete','account',a?a.name:id)]);
+}
+async function reconcile(id,stmt,note){
+ const c=calc(S);const diff=stmt-c.bal[id];const a=acct(id);
+ const upd=Object.assign({},a,{lastReconciled:today()});
+ const accounts=S.accounts.map(x=>x.id===id?upd:x);const ops=[['accounts','put',upd]];let txns=S.txns;
+ if(diff!==0){const rec={id:uid(),type:'reconcile',date:today(),amount:diff,accountId:id,title:'Reconciliation',notes:note||'',createdAt:new Date().toISOString()};txns=txns.concat([rec]);ops.push(['txns','put',rec])}
+ return commit({accounts,txns,allocs:S.allocs},ops,[mkAudit('reconcile','account',a.name+' → '+fmt(stmt)+(diff?' (adj '+fmt(diff)+')':''))]);
+}
+async function setKV(k,v){S.kv[k]=v;try{await DB.write([['kv','put',{k,v}]])}catch(e){}}
+
+/* ================= backup validation ================= */
+function validateBackup(o){
+ const bad=m=>({error:m});
+ if(!o||typeof o!=='object'||Array.isArray(o))return bad('not a JSON object');
+ if(o.app!=='MyMoneyControl')return bad('wrong app marker');
+ if(o.version!==1)return bad('unsupported version');
+ const d=o.data;if(!d||typeof d!=='object')return bad('missing data');
+ for(const k of ['accounts','txns','allocs','audit'])if(!Array.isArray(d[k]))return bad('missing list '+k);
+ if(typeof o.checksum!=='string'||sha256(JSON.stringify(d))!==o.checksum)return bad('checksum mismatch (file altered or corrupted)');
+ const ids=new Set(),str=v=>typeof v==='string';
+ for(const a of d.accounts){
+  if(!a||!str(a.id)||!a.id||ids.has(a.id))return bad('bad or duplicate account id');ids.add(a.id);
+  if(!str(a.name)||!a.name.trim()||a.name.length>80)return bad('bad account name');
+  if(a.type!=='bank'&&a.type!=='cash')return bad('bad account type');
+  if(!Number.isSafeInteger(a.opening)||a.opening<0)return bad('bad opening balance')}
+ const tid=new Set();
+ for(const x of d.txns){
+  if(!x||!str(x.id)||!x.id||tid.has(x.id))return bad('bad or duplicate transaction id');tid.add(x.id);
+  if(!ALLTYPES.includes(x.type))return bad('bad transaction type');
+  if(!Number.isSafeInteger(x.amount)||(x.type!=='reconcile'&&x.amount<=0)||(x.type==='reconcile'&&x.amount===0))return bad('bad amount (must be integer paise)');
+  if(!str(x.date)||!validDate(x.date))return bad('bad date');
+  if(!ids.has(x.accountId))return bad('transaction references unknown account');
+  if(x.type==='transfer'&&(!ids.has(x.toAccountId)||x.toAccountId===x.accountId))return bad('bad transfer');
+  for(const f of ['title','cat','platform','purpose','notes','method'])if(x[f]!=null&&!str(x[f]))return bad('bad text field')}
+ const aid=new Set();
+ for(const a of d.allocs){
+  if(!a||!str(a.id)||aid.has(a.id))return bad('bad allocation id');aid.add(a.id);
+  if(!BUCKETS.includes(a.bucket))return bad('bad allocation bucket');
+  if(!Number.isSafeInteger(a.amount)||a.amount<=0)return bad('bad allocation amount');
+  if(!validDate(a.date))return bad('bad allocation date')}
+ for(const a of d.audit)if(!a||!str(a.id)||!str(a.ts))return bad('bad audit entry');
+ const kv=d.kv||{};
+ if(kv.pct){for(const b of BUCKETS){if(!Number.isInteger(kv.pct[b])||kv.pct[b]<0||kv.pct[b]>10000)return bad('bad percentages')}
+  if(BUCKETS.reduce((s,b)=>s+kv.pct[b],0)>10000)return bad('percentages exceed 100%')}
+ if(kv.limits){for(const k in kv.limits)if(!Number.isSafeInteger(kv.limits[k])||kv.limits[k]<=0)return bad('bad limit')}
+ const st={accounts:d.accounts,txns:d.txns,allocs:d.allocs};
+ const v=validate(st);if(v)return bad('balances inconsistent: '+v);
+ return {ok:true};
+}
+function buildBackup(){
+ const data={accounts:S.accounts,txns:S.txns,allocs:S.allocs,audit:S.audit,kv:{pct:S.kv.pct||null,limits:S.kv.limits||null}};
+ if(!data.kv.pct)delete data.kv.pct;if(!data.kv.limits)delete data.kv.limits;
+ return {app:'MyMoneyControl',version:1,exportedAt:new Date().toISOString(),checksum:sha256(JSON.stringify(data)),data};
+}
+async function restoreBackup(o){
+ const d=o.data;
+ await DB.clearAll();
+ const ops=[];d.accounts.forEach(x=>ops.push(['accounts','put',x]));d.txns.forEach(x=>ops.push(['txns','put',x]));d.allocs.forEach(x=>ops.push(['allocs','put',x]));d.audit.forEach(x=>ops.push(['audit','put',x]));
+ const kv=d.kv||{};if(kv.pct)ops.push(['kv','put',{k:'pct',v:kv.pct}]);if(kv.limits)ops.push(['kv','put',{k:'limits',v:kv.limits}]);
+ const au=mkAudit('restore','backup',d.txns.length+' transactions');ops.push(['audit','put',au]);
+ await DB.write(ops);
+ S={accounts:d.accounts,txns:d.txns,allocs:d.allocs,audit:[au].concat(d.audit.slice().sort((a,b)=>b.ts.localeCompare(a.ts))),kv:{pct:kv.pct,limits:kv.limits}};
+ if(!S.kv.pct)delete S.kv.pct;if(!S.kv.limits)delete S.kv.limits;
+}
+async function loadAll(){
+ const [a,x,al,au,kv]=await Promise.all(STORES.map(n=>DB.all(n)));
+ S={accounts:a.sort((p,q)=>(p.createdAt||'').localeCompare(q.createdAt||'')),txns:x,allocs:al,audit:au.sort((p,q)=>q.ts.localeCompare(p.ts)),kv:{}};
+ kv.forEach(r=>S.kv[r.k]=r.v);
+}
+
+/* ================= UI helpers ================= */
+const UI={view:'dashboard',q:'',hf:{q:'',type:'',acct:'',cat:'',from:'',to:''},rep:{kind:'summary',period:'monthly',date:today()},accSel:null,limTab:'expense'};
+const NAV=[['dashboard','▦'],['income','＋'],['investment','↗'],['expense','🧾'],['parents','👪'],['helping','🤝'],['allocation','◔'],['accounts','🏦'],['history','☰'],['reports','📊'],['settings','⚙']];
+const BCOL={investment:'#6C63FF',expense:'#12D9FF',parents:'#F5A524',helping:'#E5484D'};
+const PANEL={
+ income:{tl:'f_source',cat:null,plat:false,meth:true,purp:'f_description',notes:false},
+ investment:{tl:'f_inv_name',cat:'f_inv_type',plat:true,meth:false,purp:null,notes:true},
+ expense:{tl:'f_exp_name',cat:'f_category',plat:false,meth:true,purp:null,notes:true},
+ parents:{tl:'f_receiver',cat:'f_relationship',plat:false,meth:true,purp:'f_reason',notes:false},
+ helping:{tl:'f_person_org',cat:'f_assist_type',plat:false,meth:false,purp:'f_purpose',notes:true}};
+function toast(m,bad){const d=document.createElement('div');d.textContent=m;if(bad)d.className='bad';$('#toast').appendChild(d);setTimeout(()=>d.remove(),bad?5000:2400)}
+function closeModal(){$('#modal-root').innerHTML=''}
+function openModal(title,body,onSubmit,saveLabel){
+ const root=$('#modal-root');
+ root.innerHTML='<div class="ov"><form class="modal" novalidate><h3></h3><div class="mb"></div><div class="err" role="alert"></div><div class="acts"></div></form></div>';
+ $('h3',root).textContent=title;$('.mb',root).innerHTML=body;
+ const acts=$('.acts',root);
+ acts.innerHTML='<button type="button" class="btn" data-act="closeModal">'+esc(t('cancel'))+'</button>'+(onSubmit?'<button type="submit" class="btn pri">'+esc(saveLabel||t('save'))+'</button>':'');
+ const f=$('form',root);let busy=false;
+ f.addEventListener('submit',async e=>{e.preventDefault();if(busy||!onSubmit)return;busy=true;
+  const btn=$('button[type=submit]',f);btn.disabled=true;$('.err',f).textContent='';
+  let r;try{r=await onSubmit(f)}catch(x){r=String(x&&x.message||x)}
+  busy=false;btn.disabled=false;
+  if(r){$('.err',f).textContent=r}else closeModal()});
+ const first=$('input:not([type=hidden]),select,textarea',f);if(first)first.focus();
+ return f}
+function askConfirm(msg,label){return new Promise(res=>{
+ const f=openModal(t('confirm'),'<p style="margin:0 0 8px">'+esc(msg)+'</p>',async()=>{res(true);return null},label||t('confirm'));
+ f.querySelector('[data-act=closeModal]').addEventListener('click',()=>res(false))})}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+const fld=(l,h,cls)=>'<div class="fld '+(cls||'')+'"><label>'+esc(l)+'</label>'+h+'</div>';
+function selOpts(keys,sel,any){return (any?'<option value="">'+esc(any)+'</option>':'')+keys.map(k=>'<option value="'+esc(k)+'"'+(k===sel?' selected':'')+'>'+esc(t(k))+'</option>').join('')}
+function acctOpts(sel,exclude){return S.accounts.filter(a=>a.id!==exclude).map(a=>'<option value="'+esc(a.id)+'"'+(a.id===sel?' selected':'')+'>'+esc(a.name)+' ('+esc(t(a.type==='bank'?'acc_bank':'acc_cash'))+')</option>').join('')}
+const sortTx=l=>l.slice().sort((a,b)=>b.date.localeCompare(a.date)||(b.createdAt||'').localeCompare(a.createdAt||''));
+function short(p){const r=Math.abs(p)/100;let s=r>=1e7?(r/1e7).toFixed(1)+'Cr':r>=1e5?(r/1e5).toFixed(1)+'L':r>=1e3?(r/1e3).toFixed(1)+'K':String(Math.round(r));return s.replace('.0','')}
+const catLabel=x=>x.cat?t(x.cat):'';
+function signed(x){
+ if(x.type==='transfer')return '<span>'+fmt(x.amount)+'</span>';
+ const plus=x.type==='income'||x.type==='deposit'||(x.type==='reconcile'&&x.amount>0);
+ return '<span class="'+(plus?'pos':'neg')+'">'+(plus?'+':'−')+fmt(Math.abs(x.amount))+'</span>'}
+function acctText(x){return x.type==='transfer'?esc(acctName(x.accountId))+' → '+esc(acctName(x.toAccountId)):esc(acctName(x.accountId))}
+const actBtns=id=>'<button class="btn sm" data-act="editTx" data-id="'+esc(id)+'">'+esc(t('edit'))+'</button> <button class="btn sm bad" data-act="delTx" data-id="'+esc(id)+'">'+esc(t('del'))+'</button>';
+const typeTag=ty=>'<span class="tag t-'+ty+'">'+esc(t('ty_'+ty))+'</span>';
+
+/* ================= charts (inline SVG) ================= */
+function barChart(series){
+ const W=620,H=230,L=46,B=28,T=10,R=8,pw=W-L-R,ph=H-T-B;
+ const mx=Math.max(1,...series.flatMap(s=>[s.income,s.spend]));
+ let g='';for(let i=0;i<=4;i++){const y=T+ph-ph*i/4;g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="#E3E8F1"/><text x="'+(L-6)+'" y="'+(y+4)+'" font-size="10" fill="#5B6585" text-anchor="end">'+short(mx*i/4)+'</text>'}
+ const gw=pw/series.length,bw=Math.min(26,gw/3);
+ series.forEach((s,i)=>{const cx=L+gw*i+gw/2;
+  [[s.income,'#020B2D',-bw-1],[s.spend,'#12D9FF',1]].forEach(([v,c,dx])=>{const h=ph*v/mx;g+='<rect x="'+(cx+dx)+'" y="'+(T+ph-h)+'" width="'+bw+'" height="'+h+'" rx="3" fill="'+c+'"><title>'+esc(fmt(v))+'</title></rect>'});
+  g+='<text x="'+cx+'" y="'+(H-8)+'" font-size="11" fill="#5B6585" text-anchor="middle">'+esc(s.label)+'</text>'});
+ return '<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(t('monthly_chart'))+'">'+g+'</svg><div class="legend"><span><i style="background:#020B2D"></i>'+esc(t('income_l'))+'</span><span><i style="background:#12D9FF"></i>'+esc(t('spending'))+'</span></div>'}
+function donut(parts){
+ const tot=parts.reduce((s,p)=>s+p.v,0),r=52,C=2*Math.PI*r;let off=0,g='<circle cx="70" cy="70" r="'+r+'" fill="none" stroke="#E9EEF6" stroke-width="22"/>';
+ if(tot>0)parts.forEach(p=>{if(!p.v)return;const len=C*p.v/tot;g+='<circle cx="70" cy="70" r="'+r+'" fill="none" stroke="'+p.c+'" stroke-width="22" stroke-dasharray="'+len+' '+(C-len)+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 70 70)"><title>'+esc(p.l+' '+fmt(p.v))+'</title></circle>';off+=len});
+ return '<svg viewBox="0 0 140 140" width="150" style="display:block;margin:0 auto">'+g+'<text x="70" y="74" font-size="12" font-weight="700" text-anchor="middle" fill="#020B2D">'+(tot?short(tot):'0')+'</text></svg><div class="legend" style="justify-content:center">'+parts.map(p=>'<span><i style="background:'+p.c+'"></i>'+esc(p.l)+' '+esc(fmt(p.v))+'</span>').join('')+'</div>'}
+function monthSeries(n){
+ const now=new Date(),out=[];
+ for(let i=n-1;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);const ym=d.getFullYear()+'-'+pad(d.getMonth()+1);
+  let inc=0,sp=0;S.txns.forEach(x=>{if(x.date.slice(0,7)!==ym)return;if(x.type==='income')inc+=x.amount;else if(SPEND.includes(x.type))sp+=x.amount});
+  out.push({label:d.toLocaleDateString(LANG==='gu'?'gu-IN':'en-IN',{month:'short'}),income:inc,spend:sp})}
+ return out}
+
+/* ================= tables ================= */
+function emptyRow(n){return '<tr><td colspan="'+n+'" class="empty">'+esc(t('no_data'))+'</td></tr>'}
+function panelTable(type,list){
+ const P=PANEL[type];
+ const cols=[['date',t('date')],['tl',t(P.tl)]];if(P.cat)cols.push(['cat',t(P.cat)]);cols.push(['amt',t('amount')]);
+ if(P.plat)cols.push(['plat',t('f_platform')]);if(P.meth)cols.push(['meth',t('method')]);if(P.purp)cols.push(['purp',t(P.purp)]);if(P.notes)cols.push(['notes',t('notes')]);
+ cols.push(['acct',t('account')],['ac','']);
+ const row=x=>'<tr>'+cols.map(([k,l])=>{
+  let v='',cls='';
+  switch(k){case 'date':v=esc(fmtDate(x.date));break;case 'tl':v='<b>'+esc(x.title)+'</b>';break;case 'cat':v=esc(catLabel(x));break;
+   case 'amt':v=esc(fmt(x.amount));cls='num';break;case 'plat':v=esc(x.platform||'');break;case 'meth':v=x.method?esc(t(x.method)):'';break;
+   case 'purp':v=esc(x.purpose||'');break;case 'notes':v=esc(x.notes||'');break;case 'acct':v=esc(acctName(x.accountId));break;case 'ac':v=actBtns(x.id);cls='ac'}
+  return '<td class="'+cls+'" data-l="'+esc(l)+'">'+v+'</td>'}).join('')+'</tr>';
+ return '<table class="rs"><thead><tr>'+cols.map(([k,l])=>'<th'+(k==='amt'?' class="num"':'')+'>'+esc(l)+'</th>').join('')+'</tr></thead><tbody>'+(list.length?list.map(row).join(''):emptyRow(cols.length))+'</tbody></table>'}
+function genericTable(list){
+ const row=x=>'<tr><td data-l="'+esc(t('date'))+'">'+esc(fmtDate(x.date))+'</td><td data-l="'+esc(t('type'))+'">'+typeTag(x.type)+'</td><td data-l="'+esc(t('title'))+'"><b>'+esc(x.type==='reconcile'?t('ty_reconcile'):x.title||t('ty_'+x.type))+'</b></td><td data-l="'+esc(t('category'))+'">'+esc(catLabel(x))+'</td><td class="num" data-l="'+esc(t('amount'))+'">'+signed(x)+'</td><td data-l="'+esc(t('account'))+'">'+acctText(x)+'</td><td data-l="'+esc(t('notes'))+'">'+esc([x.purpose,x.notes,x.platform].filter(Boolean).join(' · '))+'</td><td class="ac">'+actBtns(x.id)+'</td></tr>';
+ return '<table class="rs"><thead><tr><th>'+esc(t('date'))+'</th><th>'+esc(t('type'))+'</th><th>'+esc(t('title'))+'</th><th>'+esc(t('category'))+'</th><th class="num">'+esc(t('amount'))+'</th><th>'+esc(t('account'))+'</th><th>'+esc(t('notes'))+'</th><th></th></tr></thead><tbody>'+(list.length?list.map(row).join(''):emptyRow(8))+'</tbody></table>'}
+function recentTable(list){
+ const row=x=>'<tr><td data-l="'+esc(t('date'))+'">'+esc(fmtDate(x.date))+'</td><td data-l="'+esc(t('type'))+'">'+typeTag(x.type)+'</td><td data-l="'+esc(t('title'))+'">'+esc(x.type==='reconcile'?t('ty_reconcile'):x.title||'')+'</td><td class="num" data-l="'+esc(t('amount'))+'">'+signed(x)+'</td></tr>';
+ return '<table class="rs"><thead><tr><th>'+esc(t('date'))+'</th><th>'+esc(t('type'))+'</th><th>'+esc(t('title'))+'</th><th class="num">'+esc(t('amount'))+'</th></tr></thead><tbody>'+(list.length?list.map(row).join(''):emptyRow(4))+'</tbody></table>'}
+
+/* ================= views ================= */
+const VIEWS={};
+function stat(label,val,sub,cls){return '<div class="card stat '+(cls||'')+'"><div class="lb">'+esc(label)+'</div><div class="vl">'+esc(val)+'</div><div class="sb">'+esc(sub||'')+'</div></div>'}
+VIEWS.dashboard=()=>{
+ const c=calc(S);
+ const cards=[
+  stat(t('total_earn'),fmt(c.income),t('sub_income'),'hero'),
+  stat(t('available'),fmt(c.available),t('sub_accts',{n:S.accounts.length}),'hero'+(c.available<0?' neg':'')),
+  stat(t('unalloc'),fmt(c.unalloc),t('sub_unalloc')),
+  stat(t('inv_bal'),fmt(c.spent.investment),t('sub_invested')+' · '+t('sub_left',{a:fmt(c.remain.investment)})),
+  stat(t('daily_exp'),fmt(c.spent.expense),t('sub_left',{a:fmt(c.remain.expense)})),
+  stat(t('parents_o'),fmt(c.spent.parents),t('sub_left',{a:fmt(c.remain.parents)})),
+  stat(t('helping_o'),fmt(c.spent.helping),t('sub_left',{a:fmt(c.remain.helping)}))].join('');
+ const parts=BUCKETS.map(b=>({l:bucketName(b),v:c.spent[b],c:BCOL[b]}));
+ const rec=sortTx(S.txns).slice(0,8);
+ return '<div class="cards">'+cards+'</div><div class="row2"><div class="card"><h3>'+esc(t('monthly_chart'))+'</h3>'+barChart(monthSeries(6))+'</div><div class="card"><h3>'+esc(t('spend_split'))+'</h3>'+donut(parts)+'</div></div><div class="card"><h3>'+esc(t('recent'))+'</h3>'+recentTable(rec)+'</div>'}
+
+function panelView(type){
+ const P=PANEL[type],c=calc(S);
+ const q=UI.q.trim().toLowerCase();
+ const list=sortTx(S.txns.filter(x=>x.type===type&&(!q||[x.title,x.cat&&t(x.cat),x.platform,x.purpose,x.notes,acctName(x.accountId),fmt(x.amount)].join(' ').toLowerCase().includes(q))));
+ let head='';
+ if(type==='income'){
+  const tot=S.txns.filter(x=>x.type==='income').reduce((s,x)=>s+x.amount,0);
+  head='<div class="cards">'+stat(t('total_earn'),fmt(tot),t('count')+': '+S.txns.filter(x=>x.type==='income').length,'hero')+stat(t('unalloc'),fmt(c.unalloc),t('sub_unalloc'))+'</div>'}
+ else{const pc=c.alloc[type]?Math.min(100,Math.round(c.spent[type]*100/c.alloc[type])):0;
+  head='<div class="cards">'+stat(t('bucket_allocated'),fmt(c.alloc[type]),'')+stat(t('bucket_spent'),fmt(c.spent[type]),'')+stat(t('bucket_left'),fmt(c.remain[type]),'','hero')+'</div>'}
+ return head+'<div class="card"><div class="bar"><h3 style="margin:0">'+esc(t('hist_'+type))+'</h3><button class="btn pri" data-act="addTx" data-type="'+type+'">＋ '+esc(t('add_'+type))+'</button></div><div class="filters"><input type="search" data-live="q" value="'+esc(UI.q)+'" placeholder="'+esc(t('search'))+'" aria-label="'+esc(t('search'))+'"></div><div id="ptab">'+panelTable(type,list)+'</div></div>'}
+['income','investment','expense','parents','helping'].forEach(ty=>VIEWS[ty]=()=>panelView(ty));
+
+/* ================= transaction forms ================= */
+function txnForm(type,rec){
+ const P=PANEL[type],e=!!rec;rec=rec||{date:today()};
+ if(!S.accounts.length){toast(t('err_no_acct'),true);go('accounts');return}
+ let b='';
+ b+=fld(t(P.tl),'<input name="title" maxlength="80" value="'+esc(rec.title||'')+'"'+(type==='income'?' list="srcl"':'')+'>');
+ if(type==='income')b+='<datalist id="srcl">'+[...new Set(S.txns.filter(x=>x.type==='income').map(x=>x.title))].map(v=>'<option value="'+esc(v)+'">').join('')+'</datalist>';
+ if(P.cat)b+=fld(t(P.cat),'<select name="cat">'+selOpts(OPTS[type],rec.cat)+'</select>');
+ b+='<div class="grid2">'+fld(t('amount'),'<input name="amount" inputmode="decimal" autocomplete="off" value="'+(rec.amount?toInput(rec.amount):'')+'">')+fld(t('date'),'<input name="date" type="date" value="'+esc(rec.date)+'">')+'</div>';
+ b+='<div class="grid2">'+fld(t('account'),'<select name="accountId">'+acctOpts(rec.accountId)+'</select>');
+ if(P.meth)b+=fld(t('method'),'<select name="method">'+selOpts(METHODS,rec.method)+'</select>');else if(P.plat)b+=fld(t('f_platform'),'<input name="platform" maxlength="60" value="'+esc(rec.platform||'')+'">');
+ b+='</div>';
+ if(P.purp)b+=fld(t(P.purp),'<textarea name="purpose" rows="2" maxlength="300">'+esc(rec.purpose||'')+'</textarea>');
+ if(P.notes)b+=fld(t('notes'),'<textarea name="notes" rows="2" maxlength="300">'+esc(rec.notes||'')+'</textarea>');
+ if(type==='income'&&!e)b+='<label style="display:flex;gap:8px;align-items:center;font-weight:600;color:var(--ink)"><input type="checkbox" name="auto" checked style="width:auto"> '+esc(t('auto_alloc'))+'</label>';
+ openModal(t((e?'edit_':'add_')+type),b,async f=>{
+  const v=n=>f.elements[n]?f.elements[n].value:'';
+  const title=v('title').trim();if(!title)return t('err_required',{f:t(P.tl)});
+  if(P.cat&&!v('cat'))return t('err_required',{f:t(P.cat)});
+  const amount=parseMoney(v('amount'));if(!amount||amount<=0)return t('err_amount');
+  if(!validDate(v('date')))return t('err_date');
+  const r={id:e?rec.id:null,type,title,amount,date:v('date'),accountId:v('accountId')};
+  if(P.cat)r.cat=v('cat');if(P.meth)r.method=v('method');if(P.plat)r.platform=v('platform').trim();
+  if(P.purp)r.purpose=v('purpose').trim();if(P.notes)r.notes=v('notes').trim();
+  const err=await saveTxn(r,{auto:f.elements.auto&&f.elements.auto.checked});
+  if(!err){toast(t('saved'));render()}return err})}
+function cashForm(kind,rec,preAcct){
+ if(!S.accounts.length){toast(t('err_no_acct'),true);return}
+ if(kind==='transfer'&&S.accounts.length<2){toast(t('err_same_acct'),true);return}
+ const e=!!rec;rec=rec||{date:today(),accountId:preAcct||S.accounts[0].id};
+ let b='';
+ if(kind==='transfer'){const to=rec.toAccountId||(S.accounts.find(a=>a.id!==rec.accountId)||{}).id;
+  b+='<div class="grid2">'+fld(t('acc_from'),'<select name="accountId">'+acctOpts(rec.accountId)+'</select>')+fld(t('acc_to'),'<select name="toAccountId">'+acctOpts(to)+'</select>')+'</div>'}
+ else b+=fld(t('account'),'<select name="accountId">'+acctOpts(rec.accountId)+'</select>');
+ b+='<div class="grid2">'+fld(t('amount'),'<input name="amount" inputmode="decimal" autocomplete="off" value="'+(rec.amount?toInput(rec.amount):'')+'">')+fld(t('date'),'<input name="date" type="date" value="'+esc(rec.date)+'">')+'</div>'+fld(t('notes'),'<textarea name="notes" rows="2" maxlength="300">'+esc(rec.notes||'')+'</textarea>');
+ openModal(t(kind==='deposit'?'acc_deposit':kind==='withdrawal'?'acc_withdraw':'acc_transfer'),b,async f=>{
+  const amount=parseMoney(f.elements.amount.value);if(!amount||amount<=0)return t('err_amount');
+  if(!validDate(f.elements.date.value))return t('err_date');
+  const r={id:e?rec.id:null,type:kind,title:t('ty_'+kind),amount,date:f.elements.date.value,accountId:f.elements.accountId.value,notes:f.elements.notes.value.trim()};
+  if(kind==='transfer')r.toAccountId=f.elements.toAccountId.value;
+  const err=await saveTxn(r);if(!err){toast(t('saved'));render()}return err})}
+function editTx(id){
+ const x=S.txns.find(y=>y.id===id);if(!x)return;
+ if(x.type==='reconcile'){toast(t('ty_reconcile')+': '+t('del'),true);return}
+ if(PANEL[x.type])txnForm(x.type,x);else cashForm(x.type,x)}
+async function delTx(id){
+ const x=S.txns.find(y=>y.id===id);if(!x)return;
+ const ok=await askConfirm(t('confirm_del')+(x.type==='income'&&S.allocs.some(a=>a.incomeId===id)?' '+t('alloc_linked_del'):''),t('del'));if(!ok)return;
+ const err=await deleteTxn(id);if(err)toast(err,true);else{toast(t('deleted'));render()}}
+
+async function logAudit(action,entity,summary){const a=mkAudit(action,entity,summary);S.audit.unshift(a);try{await DB.write([['audit','put',a]])}catch(e){}}
+const mval=s=>String(s).trim()===''?0:parseMoney(s);
+
+/* ---------- allocation ---------- */
+VIEWS.allocation=()=>{
+ const c=calc(S),pct=getPct(),lim=getLimits();
+ const pctSum=BUCKETS.reduce((s,b)=>s+pct[b],0);
+ let h='<div class="cards">'+stat(t('alloc_unalloc'),fmt(c.unalloc),t('sub_unalloc'),'hero')+stat(t('total_earn'),fmt(c.income),'')+stat(t('bucket_allocated'),fmt(c.totalAlloc),'')+'</div>';
+ h+='<div class="note">'+esc(t('alloc_intro'))+'</div>';
+ h+='<div class="row2" style="grid-template-columns:1fr 1.3fr"><div class="card"><h3>'+esc(t('alloc_pct_title'))+'</h3>'+BUCKETS.map(b=>fld(bucketName(b)+' (%)','<input data-pct="'+b+'" inputmode="decimal" value="'+pctStr(pct[b])+'">')).join('')+'<div class="small" id="pctSum">'+esc(t('alloc_pct_sum',{p:pctStr(pctSum)}))+'</div><div class="err" id="pctErr"></div><button class="btn pri" data-act="savePct">'+esc(t('alloc_pct_save'))+'</button></div>';
+ h+='<div class="card"><h3>'+esc(t('alloc_run'))+'</h3><p class="small" style="margin-top:0">'+esc(t('alloc_hint'))+'</p>'+fld(t('alloc_base'),'<div style="display:flex;gap:8px"><input id="abase" data-live="allocPrev" inputmode="decimal" autocomplete="off"><button type="button" class="btn" data-act="useAll">'+esc(t('alloc_use_all'))+'</button></div>');
+ h+='<table class="rs"><thead><tr><th></th><th>'+esc(t('alloc_pct'))+'</th><th>'+esc(t('alloc_manual'))+'</th><th class="num">'+esc(t('alloc_result'))+'</th></tr></thead><tbody>'+BUCKETS.map(b=>'<tr><td data-l=""><b>'+esc(bucketName(b))+'</b></td><td data-l="%"><input data-live="allocPrev" data-ap="'+b+'" inputmode="decimal" value="'+pctStr(pct[b])+'"></td><td data-l="'+esc(t('alloc_manual'))+'"><input data-live="allocPrev" data-am="'+b+'" inputmode="decimal" placeholder="0.00"></td><td class="num" data-l="'+esc(t('alloc_result'))+'" id="ar_'+b+'">'+fmt(0)+'</td></tr>').join('')+'</tbody></table><div class="bar" style="margin-top:10px"><b id="atot">'+esc(t('total'))+': '+fmt(0)+'</b></div><div class="err" id="aErr"></div><button class="btn pri" data-act="doAlloc">'+esc(t('alloc_run'))+'</button></div></div>';
+ // limits
+ const cats=OPTS[UI.limTab],ym=today().slice(0,7);
+ h+='<div class="card" style="margin-bottom:18px"><h3>'+esc(t('limits_title'))+'</h3><p class="small" style="margin-top:0">'+esc(t('limits_hint'))+'</p><div class="tabs">'+BUCKETS.map(b=>'<button type="button" class="'+(b===UI.limTab?'on':'')+'" data-act="limTab" data-v="'+b+'">'+esc(bucketName(b))+'</button>').join('')+'</div>';
+ h+='<table class="rs"><thead><tr><th>'+esc(t('category'))+'</th><th>'+esc(t('limits_title'))+' (₹)</th><th>'+esc(t('bucket_spent'))+'</th></tr></thead><tbody>'+cats.map(k=>{
+  const l=lim[UI.limTab+':'+k]||0;let u=0;S.txns.forEach(x=>{if(x.type===UI.limTab&&x.cat===k&&x.date.slice(0,7)===ym)u+=x.amount});
+  return '<tr><td data-l="'+esc(t('category'))+'"><b>'+esc(t(k))+'</b></td><td data-l="₹"><input data-lim="'+k+'" inputmode="decimal" value="'+(l?toInput(l):'')+'"></td><td data-l="'+esc(t('bucket_spent'))+'">'+esc(l?t('limit_used',{a:fmt(u),b:fmt(l)}):fmt(u))+(l?'<div class="prog '+(u>=l?'over':'')+'"><i style="width:'+Math.min(100,Math.round(u*100/l))+'%"></i></div>':'')+'</td></tr>'}).join('')+'</tbody></table><div class="err" id="limErr"></div><button class="btn pri" data-act="saveLimits">'+esc(t('limits_save'))+'</button></div>';
+ const al=S.allocs.slice().sort((a,b)=>b.date.localeCompare(a.date)||(b.createdAt||'').localeCompare(a.createdAt||''));
+ h+='<div class="card"><h3>'+esc(t('alloc_hist'))+'</h3><table class="rs"><thead><tr><th>'+esc(t('date'))+'</th><th>'+esc(t('type'))+'</th><th>'+esc(t('alloc_manual').replace(/ \(.*/,''))+'</th><th class="num">'+esc(t('amount'))+'</th><th></th></tr></thead><tbody>'+(al.length?al.map(a=>'<tr><td data-l="'+esc(t('date'))+'">'+esc(fmtDate(a.date))+'</td><td data-l="'+esc(t('type'))+'"><b>'+esc(bucketName(a.bucket))+'</b></td><td data-l="">'+esc(t('alloc_mode_'+(a.mode==='percent'||a.mode==='manual'||a.mode==='combined'||a.mode==='auto'?a.mode:'manual')))+'</td><td class="num" data-l="'+esc(t('amount'))+'">'+fmt(a.amount)+'</td><td class="ac"><button class="btn sm bad" data-act="delAlloc" data-id="'+esc(a.id)+'">'+esc(t('del'))+'</button></td></tr>').join(''):emptyRow(5))+'</tbody></table></div>';
+ return h};
+function allocCalc(){
+ const base=mval($('#abase').value);let err='';const rows=[];let psum=0;
+ if(base===null)err=t('err_amount');
+ BUCKETS.forEach(b=>{
+  const p=parsePct($('[data-ap='+b+']').value),m=mval($('[data-am='+b+']').value);
+  if(p===null||m===null){err=err||(p===null?t('err_pct'):t('err_amount'));rows.push({bucket:b,amount:0,pct:0,man:0});return}
+  psum+=p;rows.push({bucket:b,pct:p,man:m,amount:Math.floor((base||0)*p/10000)+m})});
+ if(psum>10000)err=t('err_pct');
+ return {rows,err,base:base||0,total:rows.reduce((s,r)=>s+r.amount,0)}}
+function allocPrev(){const a=allocCalc();a.rows.forEach(r=>{$('#ar_'+r.bucket).textContent=fmt(r.amount)});$('#atot').textContent=t('total')+': '+fmt(a.total);$('#aErr').textContent=a.err}
+
+/* ---------- accounts ---------- */
+function accHistory(id){
+ const a=acct(id);if(!a)return '';
+ const list=S.txns.filter(x=>x.accountId===id||x.toAccountId===id).sort((p,q)=>p.date.localeCompare(q.date)||(p.createdAt||'').localeCompare(q.createdAt||''));
+ let run=a.opening;const rows=list.map(x=>{const d=accDelta(x,id);run+=d;return {x,d,run}}).reverse();
+ return '<div class="card"><h3>'+esc(t('acc_history_for',{n:a.name}))+'</h3><table class="rs"><thead><tr><th>'+esc(t('date'))+'</th><th>'+esc(t('type'))+'</th><th>'+esc(t('title'))+'</th><th class="num">'+esc(t('amount'))+'</th><th class="num">'+esc(t('balance'))+'</th><th></th></tr></thead><tbody>'+
+  (rows.length?rows.map(r=>'<tr><td data-l="'+esc(t('date'))+'">'+esc(fmtDate(r.x.date))+'</td><td data-l="'+esc(t('type'))+'">'+typeTag(r.x.type)+'</td><td data-l="'+esc(t('title'))+'">'+esc(r.x.type==='transfer'?acctText(r.x):(r.x.type==='reconcile'?t('ty_reconcile'):r.x.title||''))+'</td><td class="num" data-l="'+esc(t('amount'))+'"><span class="'+(r.d>=0?'pos':'neg')+'">'+(r.d>=0?'+':'−')+fmt(Math.abs(r.d))+'</span></td><td class="num" data-l="'+esc(t('balance'))+'">'+fmt(r.run)+'</td><td class="ac">'+actBtns(r.x.id)+'</td></tr>').join(''):emptyRow(6))+
+  '<tr><td data-l="'+esc(t('date'))+'">—</td><td></td><td>'+esc(t('acc_open'))+'</td><td></td><td class="num">'+fmt(a.opening)+'</td><td></td></tr></tbody></table></div>'}
+VIEWS.accounts=()=>{
+ const c=calc(S);
+ let h='<div class="bar noprint"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="addAcct">＋ '+esc(t('acc_add'))+'</button><button class="btn" data-act="cash" data-k="deposit">'+esc(t('acc_deposit'))+'</button><button class="btn" data-act="cash" data-k="withdrawal">'+esc(t('acc_withdraw'))+'</button><button class="btn" data-act="cash" data-k="transfer">'+esc(t('acc_transfer'))+'</button></div></div>';
+ if(!S.accounts.length)h+='<div class="card empty">'+esc(t('acc_none'))+'</div>';
+ h+='<div class="accgrid">'+S.accounts.map(a=>'<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(a.name)+'</b><span class="tag">'+esc(t(a.type==='bank'?'acc_bank':'acc_cash'))+'</span></div><div class="stat"><div class="vl">'+fmt(c.bal[a.id])+'</div><div class="sb">'+esc(a.lastReconciled?t('acc_last_rec',{d:fmtDate(a.lastReconciled)}):t('acc_never'))+'</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="accHist" data-id="'+esc(a.id)+'">'+esc(t('acc_hist'))+'</button><button class="btn sm" data-act="recon" data-id="'+esc(a.id)+'">'+esc(t('acc_recon'))+'</button><button class="btn sm" data-act="editAcct" data-id="'+esc(a.id)+'">'+esc(t('edit'))+'</button><button class="btn sm bad" data-act="delAcct" data-id="'+esc(a.id)+'">'+esc(t('del'))+'</button></div></div>').join('')+'</div>';
+ if(UI.accSel&&acct(UI.accSel))h+=accHistory(UI.accSel);
+ h+='<div class="card" style="margin-top:16px"><h3>'+esc(t('acc_connect_title'))+'</h3><p class="small" style="margin:0 0 8px">'+esc(t('acc_connect_txt'))+'</p><div class="small">'+esc(t('acc_connector'))+': <b>'+esc(Object.keys(CONNECTORS).map(k=>CONNECTORS[k].name).join(', '))+'</b></div></div>';
+ return h};
+/* Integration-ready architecture: connectors implement this interface. Only "manual" exists; no network access is performed. */
+const CONNECTORS={manual:{id:'manual',name:'Manual',live:false,
+ authorize:async()=>{throw new Error('not available')},
+ fetchTransactions:async()=>[],            // a future authorized provider would return raw transactions here
+ mapToLocal:raw=>raw}};                    // ...and map them to local txn objects, then pass through saveTxn()
+function acctForm(id){
+ const a=id?acct(id):{type:'bank',opening:0,name:''};
+ openModal(t(id?'acc_edit':'acc_add'),fld(t('acc_name'),'<input name="name" maxlength="60" value="'+esc(a.name)+'">')+'<div class="grid2">'+fld(t('acc_type'),'<select name="type"><option value="bank"'+(a.type==='bank'?' selected':'')+'>'+esc(t('acc_bank'))+'</option><option value="cash"'+(a.type==='cash'?' selected':'')+'>'+esc(t('acc_cash'))+'</option></select>')+fld(t('acc_open'),'<input name="opening" inputmode="decimal" value="'+toInput(a.opening)+'">')+'</div>',async f=>{
+  const name=f.elements.name.value.trim();if(!name)return t('err_name');
+  const o=mval(f.elements.opening.value);if(o===null)return t('err_open');
+  const err=await saveAccount({id:id||null,name,type:f.elements.type.value,opening:o});if(!err){toast(t('saved'));render()}return err})}
+function reconForm(id){
+ const a=acct(id),cur=calc(S).bal[id];
+ openModal(t('acc_recon')+' — '+a.name,'<p class="small" style="margin-top:0">'+esc(t('acc_recon_info',{a:fmt(cur)}))+'</p>'+fld(t('acc_stmt'),'<input name="stmt" inputmode="decimal" value="'+toInput(cur)+'">')+fld(t('notes'),'<textarea name="note" rows="2" maxlength="200"></textarea>'),async f=>{
+  const s=mval(f.elements.stmt.value);if(s===null)return t('err_amount');
+  const err=await reconcile(id,s,f.elements.note.value.trim());if(!err){toast(t('saved'));render()}return err})}
+
+/* ---------- history ---------- */
+function histFiltered(){
+ const f=UI.hf,q=f.q.trim().toLowerCase();
+ return sortTx(S.txns.filter(x=>(!f.type||x.type===f.type)&&(!f.acct||x.accountId===f.acct||x.toAccountId===f.acct)&&(!f.cat||x.cat===f.cat)&&(!f.from||x.date>=f.from)&&(!f.to||x.date<=f.to)&&(!q||[x.title,x.cat&&t(x.cat),x.platform,x.purpose,x.notes,x.method&&t(x.method),t('ty_'+x.type),acctName(x.accountId),fmt(x.amount),x.date].join(' ').toLowerCase().includes(q))))}
+function histInner(){const l=histFiltered();return '<div class="small" style="margin-bottom:8px">'+esc(t('showing',{n:l.length,m:S.txns.length}))+'</div>'+genericTable(l)}
+VIEWS.history=()=>{
+ const f=UI.hf;
+ const catOpt='<option value="">'+esc(t('f_cat_any'))+'</option>'+BUCKETS.map(b=>'<optgroup label="'+esc(bucketName(b))+'">'+OPTS[b].map(k=>'<option value="'+k+'"'+(f.cat===k?' selected':'')+'>'+esc(t(k))+'</option>').join('')+'</optgroup>').join('');
+ return '<div class="card"><div class="filters"><input type="search" data-live="hf" data-hf="q" value="'+esc(f.q)+'" placeholder="'+esc(t('search'))+'" aria-label="'+esc(t('search'))+'"><select data-live="hf" data-hf="type" aria-label="'+esc(t('f_type'))+'">'+selOpts(ALLTYPES.map(x=>'ty_'+x),'ty_'+f.type,t('all')).replace(/value="ty_/g,'value="')+'</select><select data-live="hf" data-hf="acct" aria-label="'+esc(t('account'))+'"><option value="">'+esc(t('all'))+' — '+esc(t('account'))+'</option>'+acctOpts(f.acct)+'</select><select data-live="hf" data-hf="cat" aria-label="'+esc(t('category'))+'">'+catOpt+'</select><input type="date" data-live="hf" data-hf="from" value="'+esc(f.from)+'" aria-label="'+esc(t('from'))+'" title="'+esc(t('from'))+'"><input type="date" data-live="hf" data-hf="to" value="'+esc(f.to)+'" aria-label="'+esc(t('to'))+'" title="'+esc(t('to'))+'"><button class="btn" data-act="clearHF">'+esc(t('reset'))+'</button></div><div id="htab">'+histInner()+'</div></div>'};
+
+/* ---------- reports ---------- */
+function repRange(period,d){
+ const [y,m,dd]=d.split('-').map(Number);
+ if(period==='daily')return [d,d];
+ if(period==='weekly'){const dow=new Date(y,m-1,dd).getDay(),s=addDays(d,-((dow+6)%7));return [s,addDays(s,6)]}
+ if(period==='monthly')return [y+'-'+pad(m)+'-01',y+'-'+pad(m)+'-'+pad(new Date(y,m,0).getDate())];
+ return [y+'-01-01',y+'-12-31']}
+function groupSum(list,keyf){const m=new Map();list.forEach(x=>{const k=keyf(x)||'—';const o=m.get(k)||{k,sum:0,n:0};o.sum+=x.amount;o.n++;m.set(k,o)});return [...m.values()].sort((a,b)=>b.sum-a.sum)}
+function repData(){
+ const R=UI.rep,[a,b]=repRange(R.period,R.date);
+ const inR=S.txns.filter(x=>x.date>=a&&x.date<=b);
+ const sum=ty=>inR.filter(x=>x.type===ty).reduce((s,x)=>s+x.amount,0);
+ const tot={income:sum('income'),investment:sum('investment'),expense:sum('expense'),parents:sum('parents'),helping:sum('helping')};
+ tot.spend=tot.investment+tot.expense+tot.parents+tot.helping;tot.net=tot.income-tot.spend;
+ let list,tables=[],title;
+ if(R.kind==='investment'){title=t('rep_investment');list=inR.filter(x=>x.type==='investment');
+  tables.push([t('rep_by_cat'),groupSum(list,x=>x.cat&&t(x.cat))],[t('f_platform'),groupSum(list,x=>x.platform)])}
+ else if(R.kind==='expense'){title=t('rep_expense');list=inR.filter(x=>x.type==='expense');
+  tables.push([t('rep_by_cat'),groupSum(list,x=>x.cat&&t(x.cat))],[t('method'),groupSum(list,x=>x.method&&t(x.method))])}
+ else if(R.kind==='contribution'){title=t('rep_contribution');list=inR.filter(x=>x.type==='investment'||x.type==='parents'||x.type==='helping');
+  tables.push([t('rep_by_cat'),groupSum(list,x=>t('ty_'+x.type))],[t('rep_by_person'),groupSum(list,x=>x.title)])}
+ else{title=t('rep_summary');list=inR.filter(x=>x.type==='income'||SPEND.includes(x.type));
+  tables.push([t('rep_by_cat'),[['income'],['investment'],['expense'],['parents'],['helping']].map(([k])=>({k:t('ty_'+k),sum:tot[k],n:inR.filter(x=>x.type===k).length}))])}
+ return {a,b,title,list:sortTx(list),tables,tot,total:list.reduce((s,x)=>s+(x.type==='income'&&R.kind!=='summary'?0:x.amount),0)}}
+VIEWS.reports=()=>{
+ const R=UI.rep;
+ return '<div class="card noprint" style="margin-bottom:14px"><div class="filters"><select data-live="rep" data-rk="kind" aria-label="'+esc(t('rep_kind'))+'">'+['summary','investment','expense','contribution'].map(k=>'<option value="'+k+'"'+(R.kind===k?' selected':'')+'>'+esc(t('rep_'+k))+'</option>').join('')+'</select><select data-live="rep" data-rk="period" aria-label="'+esc(t('rep_period'))+'">'+['daily','weekly','monthly','yearly'].map(k=>'<option value="'+k+'"'+(R.period===k?' selected':'')+'>'+esc(t('rep_'+k))+'</option>').join('')+'</select><input type="date" data-live="rep" data-rk="date" value="'+esc(R.date)+'" aria-label="'+esc(t('rep_date'))+'"><button class="btn" data-act="repCsv">⬇ '+esc(t('rep_csv'))+'</button><button class="btn pri" data-act="repPrint">🖨 '+esc(t('rep_print'))+'</button></div><div class="small">'+esc(t('rep_pdf_hint'))+'</div></div><div id="rep">'+repInner()+'</div>'};
+function repInner(){
+ if(!validDate(UI.rep.date))return '<div class="err">'+esc(t('err_date'))+'</div>';
+ const d=repData(),T=d.tot;
+ let h='<div class="pr-head"><h2>MY MONEY CONTROL — '+esc(d.title)+'</h2><div>'+esc(t('rep_range',{a:fmtDate(d.a),b:fmtDate(d.b)}))+' · '+esc(t('rep_generated',{d:fmtDate(today())}))+'</div></div>';
+ h+='<div class="small" style="margin-bottom:10px">'+esc(d.title)+' — '+esc(t('rep_range',{a:fmtDate(d.a),b:fmtDate(d.b)}))+'</div>';
+ h+='<div class="cards">'+stat(t('total_earn'),fmt(T.income),'','hero')+stat(t('spending'),fmt(T.spend),t('rep_contrib_note'))+stat(t('rep_net'),fmt(T.net),'',T.net<0?'neg':'')+(UI.rep.kind!=='summary'?stat(d.title,fmt(d.total),t('count')+': '+d.list.length):'')+'</div>';
+ d.tables.forEach(([ttl,rows])=>{const base=UI.rep.kind==='summary'?T.income:T.income;
+  h+='<div class="card" style="margin-bottom:14px"><h3>'+esc(ttl)+'</h3><table class="rs"><thead><tr><th></th><th class="num">'+esc(t('count'))+'</th><th class="num">'+esc(t('total'))+'</th><th class="num">'+esc(t('rep_share'))+'</th></tr></thead><tbody>'+(rows.length?rows.map(r=>'<tr><td data-l=""><b>'+esc(r.k)+'</b></td><td class="num" data-l="'+esc(t('count'))+'">'+r.n+'</td><td class="num" data-l="'+esc(t('total'))+'">'+fmt(r.sum)+'</td><td class="num" data-l="'+esc(t('rep_share'))+'">'+(base>0?(Math.round(r.sum*10000/base)/100).toFixed(2)+'%':'—')+'</td></tr>').join(''):emptyRow(4))+'</tbody></table></div>'});
+ h+='<div class="card"><h3>'+esc(t('nav_history'))+'</h3>'+genericTable(d.list).replace(/<td class="ac">.*?<\/td>/g,'').replace('<th></th></tr></thead>','</tr></thead>')+'</div>';
+ return h}
+function csvCell(v,text){v=String(v==null?'':v);if(text&&/^[=+\-@\t\r]/.test(v))v="'"+v;return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+function repCsv(){
+ if(!validDate(UI.rep.date)){toast(t('err_date'),true);return}
+ const d=repData();
+ const rows=[['Date','Type','Title','Category','Amount (INR)','Account','Payment method','Platform','Purpose','Notes']];
+ d.list.forEach(x=>rows.push([x.date,t('ty_'+x.type),x.title||'',x.cat?t(x.cat):'',(x.amount<0?'-':'')+toInput(x.amount),acctName(x.accountId),x.method?t(x.method):'',x.platform||'',x.purpose||'',x.notes||'']));
+ const csv='﻿'+rows.map((r,i)=>r.map((c,j)=>csvCell(c,i>0&&j!==4)).join(',')).join('\r\n');
+ download('my-money-control-'+UI.rep.kind+'-'+d.a+'_to_'+d.b+'.csv',csv,'text/csv;charset=utf-8')}
+
+/* ---------- settings ---------- */
+VIEWS.settings=()=>{
+ const lb=S.kv.lastBackup;
+ return '<div class="card" style="margin-bottom:14px"><h3>'+esc(t('set_backup'))+'</h3><div class="note">'+esc(t('set_backup_txt'))+'</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="downloadBackup">⬇ '+esc(t('set_download'))+'</button><label class="btn" style="margin:0;color:var(--ink)">⬆ '+esc(t('set_restore'))+'<input type="file" id="restoreFile" accept="application/json,.json" hidden></label></div><div class="small" style="margin-top:8px">'+(lb?esc(t('bn_ok',{d:new Date(lb).toLocaleString()})):esc(t('bn_never')))+'</div></div>'+
+ '<div class="card" style="margin-bottom:14px"><h3>'+esc(t('set_security'))+'</h3><p style="margin:0">'+esc(t('set_security_txt'))+'</p></div>'+
+ '<div class="card" style="margin-bottom:14px"><h3>'+esc(t('set_audit'))+'</h3><table class="rs"><thead><tr><th>'+esc(t('date'))+'</th><th>'+esc(t('actions'))+'</th><th></th><th></th></tr></thead><tbody>'+(S.audit.length?S.audit.slice(0,100).map(a=>'<tr><td data-l="'+esc(t('date'))+'">'+esc(new Date(a.ts).toLocaleString())+'</td><td data-l="'+esc(t('actions'))+'"><b>'+esc(a.action)+'</b></td><td data-l="">'+esc(a.entity)+'</td><td data-l="">'+esc(a.summary)+'</td></tr>').join(''):emptyRow(4))+'</tbody></table></div>'+
+ '<div class="card"><h3>'+esc(t('set_danger'))+'</h3><button class="btn bad" data-act="resetAll">'+esc(t('set_danger'))+'</button></div>'};
+async function doRestoreFile(file){
+ if(!file)return;
+ if(file.size>50*1024*1024){toast(t('err_bad_backup',{m:'file too large'}),true);return}
+ let o;try{o=JSON.parse(await file.text())}catch(e){toast(t('err_bad_backup',{m:'not valid JSON'}),true);return}
+ const v=validateBackup(o);if(v.error){toast(t('err_bad_backup',{m:v.error}),true);return}
+ if(!(await askConfirm(t('set_restore_confirm'),t('set_restore'))))return;
+ try{await restoreBackup(o);toast(t('set_restored'));render()}catch(e){toast(t('err_storage'),true)}}
+
+/* ---------- banner / router ---------- */
+function renderBanner(){
+ const lb=S.kv.lastBackup;let msg,cls='bn';
+ if(!lb){msg=t('bn_never');cls+=' old'}
+ else{const n=Math.floor((Date.now()-new Date(lb).getTime())/864e5);if(n>=7){msg=t('bn_old',{n});cls+=' old'}else msg=t('bn_ok',{d:new Date(lb).toLocaleDateString()})}
+ $('#banner').innerHTML='<div class="'+cls+'" role="status"><span>⚠ '+esc(msg)+'</span><button class="btn sm" data-act="downloadBackup">'+esc(t('bn_btn'))+'</button></div>'}
+function applyStatic(){
+ document.documentElement.lang=LANG==='gu'?'gu':'en';
+ document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));
+ document.querySelectorAll('[data-langsw]').forEach(el=>{el.innerHTML=['en','gu'].map(l=>'<button type="button" data-act="lang" data-v="'+l+'" class="'+(LANG===l?'on':'')+'">'+(l==='en'?'EN':'ગુ')+'</button>').join('')})}
+function render(){
+ applyStatic();
+ $('#nav').innerHTML=NAV.map(([k,ic])=>'<button data-act="nav" data-v="'+k+'" class="'+(UI.view===k?'on':'')+'"><span class="ic">'+ic+'</span><span>'+esc(t('nav_'+k))+'</span></button>').join('');
+ $('#ttl').textContent=t('nav_'+UI.view);
+ $('#view').innerHTML=VIEWS[UI.view]();
+ renderBanner();
+ if(UI.view==='allocation')allocPrev();
+ const rf=$('#restoreFile');if(rf)rf.addEventListener('change',()=>{doRestoreFile(rf.files[0]);rf.value=''})}
+function go(v){UI.view=v;UI.q='';$('#side').classList.remove('open');render();window.scrollTo(0,0)}
+
+/* ---------- events ---------- */
+const LIVE={
+ q(el){UI.q=el.value;const type=UI.view,q=UI.q.trim().toLowerCase();
+  const list=sortTx(S.txns.filter(x=>x.type===type&&(!q||[x.title,x.cat&&t(x.cat),x.platform,x.purpose,x.notes,acctName(x.accountId),fmt(x.amount)].join(' ').toLowerCase().includes(q))));
+  $('#ptab').innerHTML=panelTable(type,list)},
+ hf(el){UI.hf[el.dataset.hf]=el.value;$('#htab').innerHTML=histInner()},
+ rep(el){UI.rep[el.dataset.rk]=el.value;$('#rep').innerHTML=repInner()},
+ allocPrev};
+const ACT={
+ logout(){try{sessionStorage.removeItem('mmc_auth')}catch(e){}closeModal();$('#app').hidden=true;$('#login').hidden=false;$('#lPass').value='';$('#lErr').textContent='';S={accounts:[],txns:[],allocs:[],audit:[],kv:{}}},
+ menu(){$('#side').classList.toggle('open')},
+ closeModal,
+ lang(el){LANG=el.dataset.v==='gu'?'gu':'en';try{localStorage.setItem('mmc_lang',LANG)}catch(e){}if(!$('#app').hidden)render();else applyStatic()},
+ nav(el){go(el.dataset.v)},
+ addTx(el){txnForm(el.dataset.type)},editTx(el){editTx(el.dataset.id)},delTx(el){delTx(el.dataset.id)},
+ async savePct(){
+  const o={};let bad=false;BUCKETS.forEach(b=>{const v=parsePct($('[data-pct='+b+']').value);if(v===null)bad=true;o[b]=v});
+  const sum=BUCKETS.reduce((s,b)=>s+(o[b]||0),0);
+  if(bad||sum>10000){$('#pctErr').textContent=t('alloc_pct_bad');return}
+  await setKV('pct',o);await logAudit('edit','percentages',BUCKETS.map(b=>b+' '+pctStr(o[b])+'%').join(', '));toast(t('saved'));render()},
+ useAll(){const u=calc(S).unalloc;$('#abase').value=u>0?toInput(u):'';allocPrev()},
+ async doAlloc(){
+  const a=allocCalc();if(a.err){$('#aErr').textContent=a.err;return}
+  const pctUsed=a.base>0&&a.rows.some(r=>r.pct>0),manUsed=a.rows.some(r=>r.man>0);
+  const mode=pctUsed&&manUsed?'combined':pctUsed?'percent':'manual';
+  const err=await saveAllocation(a.rows.map(r=>({bucket:r.bucket,amount:(pctUsed?Math.floor(a.base*r.pct/10000):0)+r.man})),mode);
+  if(err){$('#aErr').textContent=err;return}toast(t('alloc_done'));render()},
+ async delAlloc(el){if(!(await askConfirm(t('confirm_del'),t('del'))))return;const e=await deleteAlloc(el.dataset.id);if(e)toast(e,true);else{toast(t('deleted'));render()}},
+ async saveLimits(){
+  const lim=Object.assign({},getLimits());let bad=false;
+  document.querySelectorAll('[data-lim]').forEach(i=>{const k=UI.limTab+':'+i.dataset.lim;const v=i.value.trim();if(v===''||parseMoney(v)===0)delete lim[k];else{const p=parseMoney(v);if(p===null)bad=true;else lim[k]=p}});
+  if(bad){$('#limErr').textContent=t('err_amount');return}
+  await setKV('limits',lim);await logAudit('edit','limits',UI.limTab);toast(t('limits_saved'));render()},
+ limTab(el){UI.limTab=el.dataset.v;render()},
+ addAcct(){acctForm()},editAcct(el){acctForm(el.dataset.id)},
+ async delAcct(el){if(!(await askConfirm(t('confirm_del'),t('del'))))return;const e=await deleteAccount(el.dataset.id);if(e)toast(e,true);else{toast(t('deleted'));if(UI.accSel===el.dataset.id)UI.accSel=null;render()}},
+ cash(el){cashForm(el.dataset.k,null,UI.accSel)},
+ recon(el){reconForm(el.dataset.id)},
+ accHist(el){UI.accSel=el.dataset.id;render()},
+ clearHF(){UI.hf={q:'',type:'',acct:'',cat:'',from:'',to:''};render()},
+ repCsv,repPrint(){window.print()},
+ async downloadBackup(){const b=buildBackup();download('my-money-control-backup-'+today()+'.json',JSON.stringify(b,null,1),'application/json');await setKV('lastBackup',new Date().toISOString());toast(t('set_backup_done'));renderBanner();if(UI.view==='settings')render()},
+ async resetAll(){
+  const f=openModal(t('set_danger'),'<p style="margin:0 0 8px">'+esc(t('set_reset_confirm'))+'</p><input name="w" autocomplete="off">',async f=>{
+   if(f.elements.w.value.trim()!=='RESET')return t('set_reset_confirm');
+   await DB.clearAll();S={accounts:[],txns:[],allocs:[],audit:[],kv:{}};toast(t('set_reset_done'));render();return null},t('set_danger'))}
+};
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f){e.preventDefault();f(el,e)}});
+document.addEventListener('input',e=>{const el=e.target.closest('[data-live]');if(el&&LIVE[el.dataset.live])LIVE[el.dataset.live](el)});
+
+/* ---------- login & boot ---------- */
+async function startApp(){
+ await loadAll();$('#login').hidden=true;$('#app').hidden=false;
+ if(!DB.ok)toast(t('err_storage'),true);
+ UI.view='dashboard';render()}
+$('#loginForm').addEventListener('submit',async e=>{
+ e.preventDefault();const err=$('#lErr'),btn=$('#lBtn');err.textContent='';
+ let fl={n:0,until:0};try{fl=JSON.parse(localStorage.getItem('mmc_fail')||'')||fl}catch(x){}
+ if(fl.until>Date.now()){err.textContent=t('locked',{n:Math.ceil((fl.until-Date.now())/1000)});return}
+ btn.disabled=true;await new Promise(r=>setTimeout(r,30));
+ const ok=authHash($('#lEmail').value,$('#lPass').value)===AUTH_HASH;
+ btn.disabled=false;
+ if(ok){try{localStorage.removeItem('mmc_fail');sessionStorage.setItem('mmc_auth','1')}catch(x){}$('#lPass').value='';await startApp()}
+ else{fl.n=(fl.n||0)+1;if(fl.n>=5){fl.until=Date.now()+30000;fl.n=0}try{localStorage.setItem('mmc_fail',JSON.stringify(fl))}catch(x){}err.textContent=t('bad_login')}});
+(async function boot(){
+ applyStatic();await DB.open();
+ let a=null;try{a=sessionStorage.getItem('mmc_auth')}catch(e){}
+ if(a==='1')await startApp()})();
+</script>
+</body>
+</html>
