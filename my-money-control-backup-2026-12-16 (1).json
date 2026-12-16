@@ -1,0 +1,13 @@
+{
+ "app": "MyMoneyControl",
+ "version": 1,
+ "exportedAt": "2026-12-16T09:51:09.985Z",
+ "checksum": "28bf89d7be213fcf85ac3a4ea59225e7a2cd677c2f42d91787470cd94bca33ba",
+ "data": {
+  "accounts": [],
+  "txns": [],
+  "allocs": [],
+  "audit": [],
+  "kv": {}
+ }
+}
